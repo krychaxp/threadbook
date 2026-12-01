@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type {
   Book,
   Note,
@@ -160,11 +160,31 @@ export function assertAccountSession(expected: AccountSession) {
 export function getReaderSettings(): ReaderSettings {
   return db.settings.get('reader-settings') ?? DEFAULT_READER_SETTINGS;
 }
+function areDepsEqual(prev: unknown[], next: unknown[]): boolean {
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    if (!Object.is(prev[i], next[i])) return false;
+  }
+  return true;
+}
+
 export function useSessionQuery<T>(query: () => T, dependencies: unknown[]): T {
   const version = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   // Callers provide the identities used by the query; the revision covers every RAM update.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(query, [version, ...dependencies]);
+  const [cache, setCache] = useState(() => ({
+    version,
+    dependencies,
+    value: query(),
+  }));
+  if (
+    cache.version !== version ||
+    !areDepsEqual(cache.dependencies, dependencies)
+  ) {
+    const value = query();
+    setCache({ version, dependencies, value });
+    return value;
+  }
+  return cache.value;
 }
 export function getAccountSession(): AccountSession | null {
   return account;
