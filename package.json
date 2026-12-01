@@ -31,7 +31,7 @@
     "@diffusionstudio/piper-wasm": "1.0.0",
     "@next/third-parties": "16.4.6",
     "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.0",
+    "@supabase/supabase-js": "^2.119.2",
     "@t3-oss/env-nextjs": "^0.13.11",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
