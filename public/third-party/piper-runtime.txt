@@ -1,0 +1,49 @@
+ThreadBook audiobook assets
+
+Piper phonemizer (piper_phonemize.wasm and piper_phonemize.data)
+
+The distributed phonemizer includes eSpeak NG, licensed under GPL version 3
+or later. A copy of GPL version 3 is available at /third-party/GPL-3.0.txt.
+
+The runtime files come from @diffusionstudio/piper-wasm 1.0.0, whose published
+binary files are also available at:
+https://github.com/diffusionstudio/piper-wasm/tree/022edba0455ef024574747e1134ef893f1d71b76/build
+
+Download the source and build instructions:
+- Docker build script with pinned sources:
+  /third-party/rebuild-piper.sh
+- Publisher's build instructions and build-time edits:
+  https://github.com/diffusionstudio/piper-wasm/blob/022edba0455ef024574747e1134ef893f1d71b76/README.md
+- Piper phonemizer source and CMake scripts:
+  https://codeload.github.com/wide-video/piper-phonemize/tar.gz/cfff8e52ebaea37c7e953ae2d06b174acb827ac4
+- eSpeak NG library source selected by the Piper CMake script:
+  https://codeload.github.com/rhasspy/espeak-ng/tar.gz/0f65aa301e0d6bae5e172cc74197d32a6182200f
+- eSpeak NG source for the preloaded language data:
+  https://codeload.github.com/rhasspy/espeak-ng/tar.gz/8593723f10cfd9befd50de447f14bf0a9d2a14a4
+- Emscripten SDK 3.1.47, used to compile the runtime:
+  https://github.com/emscripten-core/emsdk/tree/3.1.47
+
+ThreadBook's pnpm patch fixes module resolution for the npm package. It does
+not change the phonemizer binaries. The original source includes the
+upstream copyright and license notices.
+
+Run `bash rebuild-piper.sh ./piper-build` on a machine with Docker to
+build the runtime. The rebuilt JavaScript and WASM match the published
+files byte for byte. The preloaded language data matches except for the
+generated Thai dictionary.
+
+Other components
+
+ONNX Runtime Web by Microsoft Corporation uses the MIT License:
+/third-party/ONNX-Runtime-LICENSE.txt
+https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt
+
+Piper voice models and configs are downloaded from the original host:
+- Darkman uses a CC0 Polish dataset and an rdh base trained on CC0 recordings.
+  https://huggingface.co/rhasspy/piper-voices/raw/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/pl/pl_PL/darkman/medium/MODEL_CARD
+- Gosia uses a CC0 Polish dataset and the hifi_tts_92 base.
+  https://huggingface.co/rhasspy/piper-voices/raw/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/pl/pl_PL/gosia/medium/MODEL_CARD
+  The base uses Cori Samuel's recordings (reader 92) in the Hi-Fi
+  Multi-Speaker English TTS Dataset by NVIDIA Corporation, CC BY 4.0.
+  https://www.openslr.org/109/
+  https://creativecommons.org/licenses/by/4.0/

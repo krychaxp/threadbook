@@ -1,0 +1,9 @@
+allowBuilds:
+  esbuild: true
+  onnxruntime-node: false
+  protobufjs: false
+  supabase: true
+minimumReleaseAgeExclude:
+  - '@vercel/speed-insights@2.1.1'
+patchedDependencies:
+  '@diffusionstudio/piper-wasm@1.0.0': patches/@diffusionstudio__piper-wasm@1.0.0.patch

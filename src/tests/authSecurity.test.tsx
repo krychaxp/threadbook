@@ -1,0 +1,184 @@
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import type { Session, User } from '@supabase/supabase-js';
+
+const mockState = vi.hoisted(() => ({
+  authChangeHandler: null as
+    | ((event: string, session: Session | null) => void)
+    | null,
+  getUser: vi.fn(),
+  getClaims: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/profile',
+}));
+
+vi.mock('@/lib/supabase/config', () => ({
+  isSupabaseConfigured: () => true,
+  getSupabaseConfig: () => ({
+    url: 'https://example.supabase.co',
+    key: 'test-publishable',
+  }),
+}));
+
+vi.mock('@/lib/supabase/client', () => ({
+  getSupabaseBrowserClient: () => ({
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      getUser: mockState.getUser,
+      getClaims: mockState.getClaims,
+      onAuthStateChange: (
+        handler: (event: string, session: Session | null) => void
+      ) => {
+        mockState.authChangeHandler = handler;
+        return { data: { subscription: { unsubscribe: () => {} } } };
+      },
+    },
+  }),
+}));
+
+vi.mock('@supabase/ssr', () => ({
+  createServerClient: (
+    _url: string,
+    _key: string,
+    options: {
+      cookies: {
+        setAll: (
+          cookies: Array<{
+            name: string;
+            value: string;
+            options: Record<string, unknown>;
+          }>,
+          headers: Record<string, string>
+        ) => void;
+      };
+    }
+  ) => ({
+    auth: {
+      getClaims: async () => {
+        options.cookies.setAll(
+          [
+            {
+              name: 'review-session',
+              value: 'synthetic-session',
+              options: { path: '/' },
+            },
+          ],
+          {
+            'Cache-Control':
+              'private, no-cache, no-store, must-revalidate, max-age=0',
+            Expires: '0',
+            Pragma: 'no-cache',
+          }
+        );
+        // Simulate a subsequent cookie write with empty headers object
+        options.cookies.setAll(
+          [
+            {
+              name: 'review-session-extra',
+              value: 'extra-value',
+              options: { path: '/' },
+            },
+          ],
+          {}
+        );
+        return { data: null, error: null };
+      },
+    },
+  }),
+}));
+
+import { AuthProvider, useAuth } from '@/components/AuthProvider';
+import { proxy } from '@/proxy';
+
+function Harness() {
+  const { user } = useAuth();
+  return createElement('span', null, user?.id ?? 'anonymous');
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  mockState.authChangeHandler = null;
+  mockState.getUser.mockReset();
+  mockState.getClaims.mockReset();
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+describe('Auth security & race-condition regressions', () => {
+  it('preserves anti-cache headers from Supabase setAll across proxy cookie writes', async () => {
+    const response = await proxy(
+      new NextRequest('https://threadbook.example/profile')
+    );
+
+    expect(response.cookies.get('review-session')?.value).toBe(
+      'synthetic-session'
+    );
+    expect(response.cookies.get('review-session-extra')?.value).toBe(
+      'extra-value'
+    );
+    expect(response.headers.get('cache-control')).toBe(
+      'private, no-cache, no-store, must-revalidate, max-age=0'
+    );
+    expect(response.headers.get('expires')).toBe('0');
+    expect(response.headers.get('pragma')).toBe('no-cache');
+  });
+
+  it('ignores delayed getUser() profile resolution after SIGNED_OUT', async () => {
+    await act(async () => {
+      root.render(
+        createElement(AuthProvider, null, createElement(Harness, null))
+      );
+    });
+
+    let finishGetUser:
+      | ((value: { data: { user: User | null } }) => void)
+      | undefined;
+    mockState.getUser.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishGetUser = resolve;
+        })
+    );
+
+    await act(async () => {
+      mockState.authChangeHandler?.('SIGNED_IN', {
+        user: { __isUserNotAvailableProxy: true },
+      } as unknown as Session);
+    });
+
+    await act(async () => {
+      mockState.authChangeHandler?.('SIGNED_OUT', null);
+    });
+    expect(container.textContent).toBe('anonymous');
+
+    await act(async () => {
+      finishGetUser?.({
+        data: {
+          user: {
+            id: 'previous-user',
+            app_metadata: {},
+            user_metadata: {},
+            aud: 'authenticated',
+            created_at: '',
+          } as User,
+        },
+      });
+    });
+
+    expect(container.textContent).toBe('anonymous');
+  });
+});

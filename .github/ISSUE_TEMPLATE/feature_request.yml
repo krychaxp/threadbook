@@ -1,0 +1,9 @@
+name: Feature request
+description: Suggest an improvement to ThreadBook.
+body:
+  - type: textarea
+    attributes:
+      label: What would you like to be able to do?
+      description: Describe the workflow and the change that would help.
+    validations:
+      required: true

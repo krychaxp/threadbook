@@ -1,0 +1,280 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bottom-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px) + 1px);
+  --reader-surface: #ffffff;
+  --reader-surface-muted: #f4f4f5;
+  --reader-surface-hover: #e4e4e7;
+  --reader-text: #18181b;
+  --reader-text-muted: #52525b;
+  --reader-border: #d4d4d8;
+}
+
+html.dark {
+  --reader-surface: #09090b;
+  --reader-surface-muted: #18181b;
+  --reader-surface-hover: #27272a;
+  --reader-text: #f4f4f5;
+  --reader-text-muted: #a1a1aa;
+  --reader-border: #27272a;
+}
+
+.bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Keep the page and scroll-snap geometry unchanged while its controls disappear. */
+[data-reader-focus='true'] [data-reader-chrome] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (any-pointer: coarse) {
+  [data-reader-page] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* Cover the translucent PWA status area with the reader's solid background. */
+.reader-header::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: env(safe-area-inset-top, 0px);
+  background: inherit;
+  pointer-events: none;
+}
+
+/* Match PDF.js text-layer geometry to the canvas while keeping its glyphs hidden. */
+.pdf-audiobook-text-layer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  opacity: 0;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+}
+
+.pdf-audiobook-text-layer > span {
+  position: absolute;
+  white-space: pre;
+  font-size: calc(
+    var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px)
+  );
+  transform-origin: 0 0;
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+
+.pdf-audiobook-text-layer[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pdf-audiobook-text-layer[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pdf-audiobook-text-layer[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.app-modal {
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1rem);
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+}
+
+.app-modal:modal {
+  overscroll-behavior: contain;
+}
+
+.app-modal::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.nav-item:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+.settings-select {
+  appearance: none;
+  font: inherit;
+  font-size: max(1rem, 1em);
+  color-scheme: light;
+}
+
+html.dark .settings-select {
+  color-scheme: dark;
+}
+
+.settings-select:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+@supports (appearance: base-select) {
+  .settings-select-chevron {
+    display: none;
+  }
+
+  .settings-select,
+  .settings-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .settings-select {
+    align-items: center;
+    justify-content: space-between;
+    padding-inline-end: 0.875rem;
+  }
+
+  .settings-select::picker-icon {
+    color: #71717a;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-select::picker-icon {
+      transition: rotate 0.15s ease;
+    }
+  }
+
+  .settings-select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  .settings-select::picker(select) {
+    margin-block-start: 0.375rem;
+    border: 1px solid #d4d4d8;
+    border-radius: 0.75rem;
+    background-color: #ffffff;
+    color: #09090b;
+    padding: 0.25rem;
+    box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.15);
+  }
+
+  html.dark .settings-select::picker(select) {
+    border-color: #3f3f46;
+    background-color: #18181b;
+    color: #f4f4f5;
+    box-shadow: 0 12px 28px -6px rgb(0 0 0 / 0.55);
+  }
+
+  .settings-select option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    cursor: pointer;
+  }
+
+  .settings-select option:hover,
+  .settings-select option:focus-visible {
+    background-color: #f4f4f5;
+  }
+
+  html.dark .settings-select option:hover,
+  html.dark .settings-select option:focus-visible {
+    background-color: #27272a;
+  }
+
+  .settings-select option:checked {
+    background-color: rgb(59 130 246 / 0.12);
+    color: #1d4ed8;
+    font-weight: 600;
+  }
+
+  html.dark .settings-select option:checked {
+    background-color: rgb(59 130 246 / 0.18);
+    color: #60a5fa;
+  }
+
+  .settings-select option::checkmark {
+    color: currentColor;
+  }
+}
+
+@media (forced-colors: active) {
+  .nav-item[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+
+    @media (prefers-reduced-motion: no-preference) {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    font-family:
+      'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
+      Arial, sans-serif;
+    background-color: #fafafa;
+    color: #09090b;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease;
+  }
+
+  html.dark body {
+    background-color: #09090b;
+    color: #f4f4f5;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(59, 130, 246, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+  }
+}
+
+@keyframes pop-check {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-focus-ring {
+    animation: pulse-ring 1.3s ease-out 2;
+  }
+
+  .animate-pop-check {
+    animation: pop-check 0.65s ease-out forwards;
+  }
+}

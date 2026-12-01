@@ -1,0 +1,14 @@
+diff --git a/package.json b/package.json
+index 4cf54a40741e342b980edaf7934f892f8e881e33..b9374879bb0437a7eba2d36432c16cca844643a5 100644
+--- a/package.json
++++ b/package.json
+@@ -2,7 +2,8 @@
+   "name": "@diffusionstudio/piper-wasm",
+   "version": "1.0.0",
+   "description": "Wasm build of rhasspy / piper",
+-  "main": "/build/piper_phonemize.js",
++  "main": "./build/piper_phonemize.js",
++  "browser": { "fs": false, "path": false },
+   "scripts": {
+     "test": "echo \"Error: no test specified\" && exit 1"
+   },

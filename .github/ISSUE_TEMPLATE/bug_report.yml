@@ -1,0 +1,15 @@
+name: Bug report
+description: Report a problem with ThreadBook.
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Include the expected result and the steps to observe the problem.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Environment
+      description: Include the version or commit, browser, device, and whether you used a guest or cloud account.
+    validations:
+      required: true
