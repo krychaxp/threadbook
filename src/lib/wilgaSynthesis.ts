@@ -1,6 +1,7 @@
 const ALNUM = /[\p{L}\p{N}]/u;
 const TERMINAL_PUNCTUATION = /[.!?…,;:]/u;
 const MAX_PEAK = 0.99;
+const QUIET_AMPLITUDE = 0.004;
 
 export function ensureTerminalPunctuation(text: string): string {
   const body = text.replace(/[\s\uFEFF]+$/u, '');
@@ -27,6 +28,24 @@ export function splitOversizedUtterance(text: string): string[] {
   if (words.length < 2) return [];
   const half = Math.ceil(words.length / 2);
   return [words.slice(0, half).join(' '), words.slice(half).join(' ')];
+}
+
+export function trimUtteranceSilence(
+  samples: Float32Array,
+  sampleRate: number
+): Float32Array {
+  const isAudible = (sample: number) => Math.abs(sample) >= QUIET_AMPLITUDE;
+  const firstAudible = samples.findIndex(isAudible);
+  if (firstAudible === -1) return samples;
+
+  // Keep a short pause in the WAV so it follows the media playback rate.
+  const leadingPadding = Math.round(0.06 * sampleRate);
+  const trailingPadding = Math.round(0.12 * sampleRate);
+  const lastAudible = samples.findLastIndex(isAudible);
+  return samples.subarray(
+    Math.max(0, firstAudible - leadingPadding),
+    Math.min(samples.length, lastAudible + 1 + trailingPadding)
+  );
 }
 
 export function concatAudio(
