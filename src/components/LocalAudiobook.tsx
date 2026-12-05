@@ -567,10 +567,13 @@ export function LocalAudiobook({
   const resume = () => {
     const playback = playbackRef.current;
     if (!playback) return;
+    const seekSignal = seekControllerRef.current?.signal;
     void playback.player.play().catch((error: unknown) => {
       if (
         playback.controller.signal.aborted ||
-        (error instanceof DOMException && error.name === 'NotAllowedError')
+        seekSignal?.aborted ||
+        (error instanceof DOMException &&
+          (error.name === 'NotAllowedError' || error.name === 'AbortError'))
       )
         return;
       stop();
@@ -780,6 +783,15 @@ export function LocalAudiobook({
 
         let startChunkIndex = 0;
         let startOffsetFraction = 0;
+        let completedCurrentPage = false;
+
+        const markCurrentPageCompleted = () => {
+          if (completedCurrentPage || signal.aborted) return;
+          completedCurrentPage = true;
+          void onPositionComplete(position)?.catch(() => {
+            setProgressError('Nie udało się zapisać postępu odsłuchu.');
+          });
+        };
 
         while (startChunkIndex < pageChunks.length) {
           signal.throwIfAborted();
@@ -898,6 +910,9 @@ export function LocalAudiobook({
               } finally {
                 liveClipRef.current = null;
               }
+              if (clip.chunkIndex === pageChunks.length - 1) {
+                markCurrentPageCompleted();
+              }
               initialOffset = 0;
             }
           } catch (error) {
@@ -927,9 +942,7 @@ export function LocalAudiobook({
         preparedPages.delete(position);
 
         signal.throwIfAborted();
-        void onPositionComplete(position)?.catch(() => {
-          setProgressError('Nie udało się zapisać postępu odsłuchu.');
-        });
+        markCurrentPageCompleted();
       }
 
       if (!foundAnyChunk) {
