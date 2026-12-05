@@ -771,6 +771,9 @@ export function OriginalPagesView({
   );
   const atFirstUnread =
     !firstUnreadPage || activePage?.id === firstUnreadPage.id;
+  const canJumpToFirstUnread = Boolean(
+    !pdfLoading && !pdfError && sourceFile && hasOriginalView && !atFirstUnread
+  );
 
   const handleJumpToFirstUnread = () => {
     if (!firstUnreadPage) return;
@@ -815,7 +818,21 @@ export function OriginalPagesView({
                     : `Strona ${visiblePages[Math.min(activeSlideIndex, visiblePages.length - 1)].pageNumber} z ${pages.length}`
                   : 'Brak stron w tym widoku'}
             </p>
-            <div className="flex max-w-full flex-wrap items-center gap-2">
+            <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                disabled={!canJumpToFirstUnread}
+                onClick={handleJumpToFirstUnread}
+                aria-label="Idź do pierwszej nieprzeczytanej strony"
+                title={
+                  firstUnreadPage
+                    ? `Idź do pierwszej nieprzeczytanej strony (str. ${firstUnreadPage.pageNumber})`
+                    : 'Wszystkie strony przeczytane'
+                }
+                className="inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-[var(--reader-border)] bg-[var(--reader-surface-muted)] text-[var(--reader-text)] shadow-sm transition hover:bg-[var(--reader-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-40"
+              >
+                <Circle aria-hidden="true" className="h-4 w-4" />
+              </button>
               <button
                 type="button"
                 disabled={!canNavigatePages}
@@ -1021,7 +1038,7 @@ export function OriginalPagesView({
             <div
               id={pageNavId}
               data-reader-chrome
-              className="pointer-events-none absolute top-2.5 bottom-16 left-1/2 z-10 grid w-screen -translate-x-1/2 grid-cols-[3.375rem_1fr_3.375rem] grid-rows-[minmax(0,21.375rem)] content-center pr-[max(0.625rem,env(safe-area-inset-right,0px))] pl-[max(0.625rem,env(safe-area-inset-left,0px))]"
+              className="pointer-events-none absolute top-2.5 bottom-16 left-1/2 z-10 grid w-screen -translate-x-1/2 grid-cols-[3.375rem_1fr_3.375rem] grid-rows-[minmax(0,18.375rem)] content-center pr-[max(0.625rem,env(safe-area-inset-right,0px))] pl-[max(0.625rem,env(safe-area-inset-left,0px))]"
             >
               <section
                 aria-label="Szybka nawigacja po stronach"
@@ -1080,21 +1097,6 @@ export function OriginalPagesView({
                     ) : (
                       <ChevronUp aria-hidden="true" className="h-4.5 w-4.5" />
                     )}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={atFirstUnread}
-                    onClick={handleJumpToFirstUnread}
-                    aria-label="Idź do pierwszej nieprzeczytanej strony"
-                    title={
-                      firstUnreadPage
-                        ? `Idź do pierwszej nieprzeczytanej strony (str. ${firstUnreadPage.pageNumber})`
-                        : 'Wszystkie strony przeczytane'
-                    }
-                    className={stepButtonClass}
-                  >
-                    <Circle aria-hidden="true" className="h-4 w-4" />
                   </button>
 
                   <button

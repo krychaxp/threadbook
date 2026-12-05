@@ -620,6 +620,14 @@ describe('OriginalPagesView quick page overlay & scroll direction', () => {
       expect(readToggle.classList.contains('bg-red-700')).toBe(true);
       expect(readToggle.closest('[data-scroll-direction]')).toBeNull();
 
+      // First-unread button lives directly in the header even when the overlay is collapsed
+      const header = container.querySelector('header')!;
+      const firstUnreadBtn = header.querySelector<HTMLButtonElement>(
+        'button[aria-label="Idź do pierwszej nieprzeczytanej strony"]'
+      )!;
+      expect(firstUnreadBtn).not.toBeNull();
+      expect(firstUnreadBtn.disabled).toBe(true);
+
       // Overlay is collapsed by default
       expect(
         container.querySelector('[aria-label="Szybka nawigacja po stronach"]')
@@ -644,54 +652,53 @@ describe('OriginalPagesView quick page overlay & scroll direction', () => {
         'Idź do początku',
         'Cofnij się o 10 stron',
         'Cofnij się o stronę',
-        'Idź do pierwszej nieprzeczytanej strony',
         'Idź stronę do przodu',
         'Skocz o 10 stron',
         'Skocz na koniec',
       ]);
 
-      // On first page (unread): backward and first-unread buttons disabled, forward enabled
+      // On first page (unread): backward and header first-unread buttons disabled, forward enabled
       expect(navButtons[0].disabled).toBe(true);
       expect(navButtons[1].disabled).toBe(true);
       expect(navButtons[2].disabled).toBe(true);
-      expect(navButtons[3].disabled).toBe(true);
+      expect(firstUnreadBtn.disabled).toBe(true);
+      expect(navButtons[3].disabled).toBe(false);
       expect(navButtons[4].disabled).toBe(false);
       expect(navButtons[5].disabled).toBe(false);
-      expect(navButtons[6].disabled).toBe(false);
 
       // Jump +10 stays open and updates active page & bottom bar actions
       await act(async () => {
-        navButtons[5].click();
+        navButtons[4].click();
       });
       expect(container.textContent).toContain('Strona 11 z 20');
       expect(latestActions!.pageId).toBe('book-1:page:11');
-      expect(navButtons[3].disabled).toBe(false);
+      expect(firstUnreadBtn.disabled).toBe(false);
       expect(
         container.querySelector('[aria-label="Szybka nawigacja po stronach"]')
       ).not.toBeNull();
 
-      // Mark pages 1-3 as read and click the center circle button -> jumps to lowest unread (page 4)
+      // Mark pages 1-3 as read and click the header circle button -> jumps to lowest unread (page 4)
       await act(async () => {
         db.originalPages.update('book-1:page:1', { isRead: true });
         db.originalPages.update('book-1:page:2', { isRead: true });
         db.originalPages.update('book-1:page:3', { isRead: true });
       });
       await act(async () => {
-        navButtons[3].click();
+        firstUnreadBtn.click();
       });
       expect(container.textContent).toContain('Strona 4 z 20');
       expect(latestActions!.pageId).toBe('book-1:page:4');
-      expect(navButtons[3].disabled).toBe(true);
+      expect(firstUnreadBtn.disabled).toBe(true);
 
-      // Jump to end disables forward buttons and re-enables first-unread button
+      // Jump to end disables forward buttons and re-enables header first-unread button
       await act(async () => {
-        navButtons[6].click();
+        navButtons[5].click();
       });
       expect(container.textContent).toContain('Strona 20 z 20');
-      expect(navButtons[3].disabled).toBe(false);
+      expect(firstUnreadBtn.disabled).toBe(false);
+      expect(navButtons[3].disabled).toBe(true);
       expect(navButtons[4].disabled).toBe(true);
       expect(navButtons[5].disabled).toBe(true);
-      expect(navButtons[6].disabled).toBe(true);
 
       // Both controls update the active page after navigation.
       await act(async () => {

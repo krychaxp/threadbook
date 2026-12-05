@@ -71,7 +71,7 @@ export function BookNavigation({
         data-reader-chrome
         className={
           placement === 'inline'
-            ? 'flex shrink-0 gap-2'
+            ? 'flex shrink-0 gap-1.5 sm:gap-2'
             : 'pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-20 mx-auto flex max-w-2xl justify-end gap-2 px-3 sm:px-4'
         }
       >
