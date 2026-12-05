@@ -104,11 +104,15 @@ export function BottomNav({
             type="button"
             disabled={actionsDisabled}
             onClick={() => pdfActions?.onOpenQuiz()}
-            aria-label="Wygeneruj test wiedzy ze strony"
+            aria-label={
+              hasQuiz
+                ? 'Test — zobacz wynik ze strony'
+                : 'Test — sprawdź, co zapamiętałeś ze strony'
+            }
             title={
               hasQuiz
-                ? 'Zobacz wygenerowany test wiedzy'
-                : 'Test wiedzy ze strony'
+                ? 'Zobacz wynik testu ze strony'
+                : 'Test — sprawdź, co zapamiętałeś ze strony'
             }
             data-has-quiz={hasQuiz ? 'true' : 'false'}
             className={`nav-item flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition disabled:pointer-events-none disabled:opacity-35 motion-safe:active:scale-90 ${
@@ -129,7 +133,7 @@ export function BottomNav({
             <span
               className={`max-w-full truncate text-[11px] leading-tight ${hasQuiz ? 'font-medium' : ''}`}
             >
-              Quiz
+              Test
             </span>
           </button>
 

@@ -1,16 +1,18 @@
 import { useSyncExternalStore } from 'react';
-import { generateQuiz } from '@/app/actions/quiz';
+import { evaluatePageRecall } from '@/app/actions/quiz';
 import {
   MAX_CONTEXT_TEXT_CHARS,
   MAX_CURRENT_TEXT_CHARS,
   MIN_QUIZ_TEXT_CHARS,
+  MIN_RECALL_ANSWER_CHARS,
   normalizeTextForQuiz,
-  QuizResponseSchema,
-  type GeneratedQuiz,
+  RecallEvaluationSchema,
+  type RecallAudioPayload,
+  type RecallEvaluation,
 } from './quizTypes';
 
-const QUIZ_SESSION_KEY_PREFIX = 'threadbook:quiz:v1:';
-const memoryQuizCache = new Map<string, GeneratedQuiz>();
+const RECALL_SESSION_KEY_PREFIX = 'threadbook:recall:v1:';
+const memoryQuizCache = new Map<string, RecallEvaluation>();
 const quizListeners = new Set<() => void>();
 
 function emitQuizCacheChange(): void {
@@ -26,35 +28,21 @@ export function subscribeQuizCache(listener: () => void): () => void {
   };
 }
 
-export function getCachedQuiz(targetId: string): GeneratedQuiz | null {
+export function getCachedQuiz(targetId: string): RecallEvaluation | null {
   const fromMemory = memoryQuizCache.get(targetId);
   if (fromMemory) return fromMemory;
 
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.sessionStorage.getItem(
-      `${QUIZ_SESSION_KEY_PREFIX}${targetId}`
+      `${RECALL_SESSION_KEY_PREFIX}${targetId}`
     );
     if (!raw) return null;
     const parsedJson: unknown = JSON.parse(raw);
-    if (
-      !parsedJson ||
-      typeof parsedJson !== 'object' ||
-      !('model' in parsedJson)
-    ) {
-      return null;
-    }
-    const validated = QuizResponseSchema.safeParse(parsedJson);
+    const validated = RecallEvaluationSchema.safeParse(parsedJson);
     if (!validated.success) return null;
-    const result: GeneratedQuiz = {
-      questions: validated.data.questions,
-      model:
-        typeof (parsedJson as { model?: unknown }).model === 'string'
-          ? (parsedJson as { model: string }).model
-          : 'ai',
-    };
-    memoryQuizCache.set(targetId, result);
-    return result;
+    memoryQuizCache.set(targetId, validated.data);
+    return validated.data;
   } catch {
     return null;
   }
@@ -73,13 +61,16 @@ export function useHasCachedQuiz(targetId: string | null): boolean {
   );
 }
 
-export function setCachedQuiz(targetId: string, quiz: GeneratedQuiz): void {
-  memoryQuizCache.set(targetId, quiz);
+export function setCachedQuiz(
+  targetId: string,
+  evaluation: RecallEvaluation
+): void {
+  memoryQuizCache.set(targetId, evaluation);
   if (typeof window !== 'undefined') {
     try {
       window.sessionStorage.setItem(
-        `${QUIZ_SESSION_KEY_PREFIX}${targetId}`,
-        JSON.stringify(quiz)
+        `${RECALL_SESSION_KEY_PREFIX}${targetId}`,
+        JSON.stringify(evaluation)
       );
     } catch {
       // Best-effort session cache only.
@@ -95,7 +86,7 @@ export function clearQuizCache(): void {
       const keys: string[] = [];
       for (let i = 0; i < window.sessionStorage.length; i++) {
         const k = window.sessionStorage.key(i);
-        if (k?.startsWith(QUIZ_SESSION_KEY_PREFIX)) keys.push(k);
+        if (k?.startsWith(RECALL_SESSION_KEY_PREFIX)) keys.push(k);
       }
       for (const k of keys) window.sessionStorage.removeItem(k);
     } catch {
@@ -105,7 +96,7 @@ export function clearQuizCache(): void {
   emitQuizCacheChange();
 }
 
-export async function generateQuizFromContext(params: {
+export async function evaluateRecallFromContext(params: {
   targetId: string;
   bookTitle: string;
   chapterTitle?: string;
@@ -113,20 +104,27 @@ export async function generateQuizFromContext(params: {
   previousText?: string;
   currentText: string;
   nextText?: string;
+  userAnswer?: string;
+  audio?: RecallAudioPayload;
   signal?: AbortSignal;
-}): Promise<GeneratedQuiz> {
+}): Promise<RecallEvaluation> {
   const trimmedCurrent = normalizeTextForQuiz(
     params.currentText,
     MAX_CURRENT_TEXT_CHARS
   );
   if (trimmedCurrent.length < MIN_QUIZ_TEXT_CHARS) {
     throw new Error(
-      'Na tej stronie jest za mało tekstu (lub jest to skan bez warstwy tekstowej), aby wygenerować pytania.'
+      'Na tej stronie jest za mało tekstu (lub jest to skan bez warstwy tekstowej), aby sprawdzić zapamiętaną treść.'
     );
   }
 
+  const trimmedAnswer = params.userAnswer?.trim() ?? '';
+  if (trimmedAnswer.length < MIN_RECALL_ANSWER_CHARS && !params.audio) {
+    throw new Error('Wpisz krótką odpowiedź albo nagraj głosówkę.');
+  }
+
   params.signal?.throwIfAborted();
-  const result = await generateQuiz({
+  const result = await evaluatePageRecall({
     bookTitle: params.bookTitle,
     chapterTitle: params.chapterTitle,
     currentPageNumber: params.currentPageNumber,
@@ -137,10 +135,14 @@ export async function generateQuizFromContext(params: {
     nextText:
       params.nextText &&
       normalizeTextForQuiz(params.nextText, MAX_CONTEXT_TEXT_CHARS),
+    ...(trimmedAnswer.length >= MIN_RECALL_ANSWER_CHARS
+      ? { userAnswer: trimmedAnswer }
+      : {}),
+    ...(params.audio ? { audio: params.audio } : {}),
   });
   params.signal?.throwIfAborted();
   if (!result.ok) throw new Error(result.error);
 
-  setCachedQuiz(params.targetId, result.quiz);
-  return result.quiz;
+  setCachedQuiz(params.targetId, result.evaluation);
+  return result.evaluation;
 }
