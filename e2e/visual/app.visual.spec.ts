@@ -555,6 +555,30 @@ test.describe('Reader views', () => {
     await expect(page).toHaveScreenshot('reader-pdf-inverted.png');
   });
 
+  test('PDF page recall test modal (dark)', async ({ page }) => {
+    await prepareVisualPage(page, {
+      populated: true,
+      theme: 'dark',
+      pdfPageColors: 'original',
+      lastOpenedBookId: VISUAL_BOOKS.pdfId,
+      targetPath: `/#book=${VISUAL_BOOKS.pdfId}`,
+    });
+
+    await expect(page.locator('article canvas.block').first()).toBeVisible();
+    await page
+      .getByRole('button', {
+        name: 'Test — sprawdź, co zapamiętałeś ze strony',
+      })
+      .click();
+    const dialog = page.getByRole('dialog', { name: /Test — Strona/ });
+    await expect(
+      dialog.getByText('Co zapamiętałeś z tej strony?')
+    ).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Wyślij' })).toBeDisabled();
+    await waitForStableUi(page, 'dark');
+    await expect(page).toHaveScreenshot('page-recall-modal.png');
+  });
+
   test('PDF original page reader with page stepper overlay open', async ({
     page,
   }, testInfo) => {
