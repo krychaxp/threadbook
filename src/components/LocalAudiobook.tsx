@@ -665,8 +665,9 @@ export function LocalAudiobook({
     setScrubProgress(null);
     if (!playback || !activePageRef.current) return;
     if (lastHighlightRef.current) onHighlight(lastHighlightRef.current);
+    desiredPlayingRef.current = shouldResume;
     if (shouldResume && liveClipRef.current) {
-      void playback.player.play().catch(() => {});
+      resume();
     }
   };
 
@@ -844,7 +845,9 @@ export function LocalAudiobook({
               );
               updateProgressVisual(startProgress, true);
               const shouldStartPlaying =
-                shouldAutoPlay && desiredPlayingRef.current;
+                shouldAutoPlay &&
+                desiredPlayingRef.current &&
+                !scrubbingRef.current;
               try {
                 await playClip(player, seekController.signal, clip.audio, {
                   offsetFraction: initialOffset,
@@ -855,7 +858,10 @@ export function LocalAudiobook({
                       position: clip.chunk.position,
                       chunkIndex: clip.chunkIndex,
                     };
-                    if (!desiredPlayingRef.current && !player.paused) {
+                    if (
+                      (!desiredPlayingRef.current || scrubbingRef.current) &&
+                      !player.paused
+                    ) {
                       player.pause();
                     } else if (
                       desiredPlayingRef.current &&
@@ -867,7 +873,10 @@ export function LocalAudiobook({
                   },
                   onStatus: (state) => {
                     if (signal.aborted || seekController.signal.aborted) return;
-                    if (scrubbingRef.current && state === 'paused') return;
+                    if (scrubbingRef.current) {
+                      if (state === 'playing') player.pause();
+                      return;
+                    }
                     if (state === 'playing' && !desiredPlayingRef.current) {
                       player.pause();
                       return;

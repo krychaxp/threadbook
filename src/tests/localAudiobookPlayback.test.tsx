@@ -505,4 +505,121 @@ describe('LocalAudiobook seek, pause, and cross-page prefetch reliability', () =
 
     expect(latestAudio.currentTime).toBeCloseTo(4, 1);
   });
+
+  it('keeps newly synthesized clips paused during an active scrubber drag and resumes on cancel', async () => {
+    const longPage = Array.from(
+      { length: 6 },
+      (_, idx) =>
+        `Zdanie numer ${idx + 1} zawiera wystarczająco dużo słów, aby podzielić stronę na kilka osobnych fragmentów audio.`
+    ).join(' ');
+
+    const highlights: Array<{ start: number; end: number } | null> = [];
+
+    await act(async () => {
+      root.render(
+        <LocalAudiobook
+          title="Testowa książka"
+          unit="Strona"
+          total={1}
+          getPosition={() => 1}
+          readText={() => longPage}
+          onHighlight={(range) =>
+            highlights.push(
+              range ? { start: range.start, end: range.end } : null
+            )
+          }
+          onPositionComplete={() => undefined}
+        />
+      );
+    });
+    await flushMicrotasks();
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Przeczytaj tę stronę"]'
+        )!
+        .click();
+    });
+    await flushMicrotasks();
+
+    // Start playback on chunk 0 so the scrubber appears.
+    await act(async () => {
+      latestWorker.resolveRequest(latestWorker.requests[0]?.id, 'chunk-0');
+    });
+    await flushMicrotasks();
+
+    const slider = container.querySelector<HTMLInputElement>(
+      '[data-audiobook-scrubber] input[type="range"]'
+    );
+    const track = container.querySelector<HTMLElement>(
+      '[data-audiobook-scrubber] [aria-hidden="true"]'
+    );
+    expect(slider).not.toBeNull();
+    expect(track).not.toBeNull();
+    vi.spyOn(track!, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 100,
+      width: 100,
+      top: 0,
+      bottom: 8,
+      height: 8,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // Seek to an uncached chunk at 80% so synthesis is in flight.
+    await act(async () => {
+      setSliderValue(slider!, 80);
+    });
+    await flushMicrotasks();
+
+    const uncachedSeekReq = latestWorker.requests.at(-1);
+    expect(uncachedSeekReq).toBeDefined();
+
+    // Begin dragging the scrubber BEFORE the uncached seek target finishes synthesizing.
+    await act(async () => {
+      const pointerDown = Object.assign(
+        new Event('pointerdown', { bubbles: true }),
+        {
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 20,
+          button: 0,
+        }
+      );
+      slider!.dispatchEvent(pointerDown);
+    });
+    await flushMicrotasks();
+
+    const highlightAfterDragStart = highlights.at(-1);
+    expect(highlightAfterDragStart).not.toBeNull();
+
+    // Uncached seek synthesis completes mid-drag: player MUST stay paused and NOT overwrite highlight.
+    await act(async () => {
+      latestWorker.resolveRequest(uncachedSeekReq!.id, 'chunk-target');
+    });
+    await flushMicrotasks();
+
+    expect(latestAudio.paused).toBe(true);
+    expect(highlights.at(-1)).toEqual(highlightAfterDragStart);
+
+    // Cancelling the drag restores playback on the loaded clip.
+    await act(async () => {
+      const pointerCancel = Object.assign(
+        new Event('pointercancel', { bubbles: true }),
+        {
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: 'touch',
+        }
+      );
+      slider!.dispatchEvent(pointerCancel);
+    });
+    await flushMicrotasks();
+
+    expect(latestAudio.paused).toBe(false);
+  });
 });
