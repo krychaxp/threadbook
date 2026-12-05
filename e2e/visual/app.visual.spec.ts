@@ -149,6 +149,7 @@ test.describe('Reader views', () => {
 
   test('local audiobook plays with the page visible and controls in the reader', async ({
     baseURL,
+    isMobile,
     page,
   }) => {
     if (!baseURL) throw new Error('Expected the visual server URL');
@@ -320,6 +321,83 @@ test.describe('Reader views', () => {
       'data-test-audio-rate',
       '1'
     );
+
+    if (isMobile) {
+      const touch = await page.context().newCDPSession(page);
+      const scroller = page.locator('[data-scroll-direction]');
+      const readScrollTop = () => scroller.evaluate((node) => node.scrollTop);
+      const startScrollTop = await readScrollTop();
+      const touchPoint = { x: rightHoldX, y: rightHoldY };
+      const touchStart = () =>
+        touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [touchPoint],
+        });
+      const touchMoveDown = (distance: number) =>
+        touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ ...touchPoint, y: touchPoint.y + distance }],
+        });
+      const touchEnd = () =>
+        touch.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        });
+      try {
+        await touchStart();
+        await expect(page.locator('[data-audiobook-boost]')).toContainText(
+          'Przesuń w dół, by zablokować'
+        );
+        for (const distance of [25, 55, 85]) {
+          await touchMoveDown(distance);
+        }
+        await touchEnd();
+        const unlock = page.getByRole('button', {
+          name: 'Odblokuj przyspieszenie 2×',
+        });
+        await expect(unlock).toBeVisible();
+        expect(await readScrollTop()).toBe(startScrollTop);
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-test-audio-rate',
+          '2'
+        );
+        await pause.click();
+        await controls
+          .getByRole('button', { name: 'Wznów odtwarzanie' })
+          .click();
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-test-audio-rate',
+          '2'
+        );
+        await unlock.click();
+        await expect(unlock).toHaveCount(0);
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-test-audio-rate',
+          '1'
+        );
+
+        await touchStart();
+        await touchMoveDown(35);
+        await touchMoveDown(100);
+        await expect.poll(readScrollTop).toBeLessThan(startScrollTop);
+        await touchEnd();
+        await expect(page.locator('[data-audiobook-boost]')).toHaveCount(0);
+        const pageStepper = page.getByRole('button', { name: 'Strony PDF' });
+        const pageSlider = page.getByRole('slider', {
+          name: 'Przewijaj strony PDF',
+        });
+        await pageStepper.click();
+        await pageSlider.press('Home');
+        await expect(page.getByLabel('Bieżąca strona')).toHaveText(
+          'Strona 1 z 2'
+        );
+        await pageSlider.press('End');
+        await pageStepper.click();
+        await expect.poll(readScrollTop).toBe(startScrollTop);
+      } finally {
+        await touch.detach();
+      }
+    }
 
     const rate = controls.getByRole('combobox', { name: 'Tempo czytania' });
     await rate.selectOption('3');

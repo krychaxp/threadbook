@@ -4,6 +4,7 @@ import {
   FastForward,
   Headphones,
   LoaderCircle,
+  Lock,
   Pause,
   Play,
   Square,
@@ -66,6 +67,8 @@ type Playback = {
   player: HTMLAudioElement;
 };
 
+type SpeedBoost = 'held' | 'held-touch' | 'locked' | null;
+
 type Status =
   | { state: 'idle' | 'done' }
   | { state: 'loading' }
@@ -97,6 +100,9 @@ const rates = [0.75, 1, 1.25, 1.5, 2, 3];
 const voicePreference = 'threadbook:audiobook-voice:v1';
 const ratePreference = 'threadbook:audiobook-rate:v1';
 const HOLD_BOOST_DELAY_MS = 250;
+const LOCK_BOOST_SWIPE_PX = 44;
+const speedBoostClass =
+  'fixed top-[calc(env(safe-area-inset-top,0px)+5.5rem)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-zinc-900/90 px-3.5 py-1.5 text-xs font-bold text-white tabular-nums shadow-lg dark:bg-zinc-100/95 dark:text-zinc-900';
 
 function readDownloadSize() {
   return wilgaDownloadBytes(window.location.origin);
@@ -244,12 +250,14 @@ export function LocalAudiobook({
   const wasPlayingBeforeScrubRef = useRef(false);
   const lastHighlightRef = useRef<AudiobookChunk | null>(null);
   const playButtonRef = useRef<HTMLButtonElement>(null);
+  const controlsRef = useRef<HTMLFieldSetElement>(null);
 
   const [voice, setVoice] = useState<WilgaVoice>(DEFAULT_WILGA_VOICE);
   const [downloadSize, setDownloadSize] = useState<number | null>(null);
   const [rate, setRate] = useState(1);
   const rateRef = useRef(1);
-  const [holdBoostRate, setHoldBoostRate] = useState<number | null>(null);
+  const [speedBoost, setSpeedBoost] = useState<SpeedBoost>(null);
+  const speedBoostRef = useRef<SpeedBoost>(null);
   const [download, setDownload] = useState<Download>({ state: 'idle' });
   const downloadRef = useRef<AbortController | null>(null);
 
@@ -281,6 +289,20 @@ export function LocalAudiobook({
   useEffect(() => {
     rateRef.current = rate;
   }, [rate]);
+
+  const changeSpeedBoost = useCallback((boost: SpeedBoost) => {
+    if (speedBoostRef.current === boost) return;
+    speedBoostRef.current = boost;
+    setSpeedBoost(boost);
+    const player = playbackRef.current?.player;
+    if (player) {
+      const baseRate = rateRef.current;
+      setAudioRate(
+        player,
+        boost === null ? baseRate : boostedAudiobookRate(baseRate)
+      );
+    }
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -355,29 +377,43 @@ export function LocalAudiobook({
     }
 
     document.documentElement.dataset.audiobookPlaying = 'true';
-    let press: { pointerId: number; x: number; y: number } | null = null;
+    const touchRoot =
+      controlsRef.current?.closest('main') ?? document.documentElement;
+    let press: {
+      pointerId: number;
+      x: number;
+      y: number;
+      touch: boolean;
+    } | null = null;
     let timer: number | undefined;
-    let boosted = false;
+    let holdActivated = false;
     let suppressTapUntil = 0;
 
     const pageAt = (target: EventTarget | null) =>
       target instanceof Element ? target.closest('[data-reader-page]') : null;
 
-    const releaseBoost = (updateState: boolean) => {
+    const releaseBoost = (lock = false) => {
       window.clearTimeout(timer);
       timer = undefined;
       press = null;
-      if (boosted) {
-        boosted = false;
+      if (holdActivated) {
+        holdActivated = false;
         suppressTapUntil = Date.now() + 500;
-        if (updateState) setHoldBoostRate(null);
-        const player = playbackRef.current?.player;
-        if (player) setAudioRate(player, rateRef.current);
+        if (
+          speedBoostRef.current === 'held' ||
+          speedBoostRef.current === 'held-touch'
+        ) {
+          changeSpeedBoost(lock ? 'locked' : null);
+        }
       }
     };
 
     const onDown = (event: PointerEvent) => {
-      if (!event.isPrimary) return;
+      if (!event.isPrimary) {
+        if (event.pointerType === 'touch') releaseBoost();
+        return;
+      }
+      if (speedBoostRef.current === 'locked') return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       const page = pageAt(event.target);
       const pageBounds = page?.getBoundingClientRect();
@@ -396,54 +432,69 @@ export function LocalAudiobook({
       ) {
         return;
       }
-      releaseBoost(true);
+      releaseBoost();
       press = {
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
+        touch: event.pointerType === 'touch',
       };
       timer = window.setTimeout(() => {
         const player = playbackRef.current?.player;
-        if (!player || player.paused) {
-          releaseBoost(true);
+        if (!press || !player || player.paused) {
+          releaseBoost();
           return;
         }
-        boosted = true;
+        holdActivated = true;
         suppressTapUntil = Infinity;
-        const nextBoost = boostedAudiobookRate(rateRef.current);
-        setAudioRate(player, nextBoost);
-        setHoldBoostRate(nextBoost);
+        changeSpeedBoost(press.touch ? 'held-touch' : 'held');
       }, HOLD_BOOST_DELAY_MS);
     };
 
     const onMove = (event: PointerEvent) => {
       if (
         press &&
-        !boosted &&
+        !holdActivated &&
         event.pointerId === press.pointerId &&
         Math.hypot(event.clientX - press.x, event.clientY - press.y) > 12
       ) {
-        releaseBoost(true);
+        releaseBoost();
+      }
+    };
+
+    const onTouchMove = (event: TouchEvent) => {
+      // Ordinary swipes still scroll. Once the hold is active, reserve its drag for the speed lock.
+      if (
+        press?.touch &&
+        holdActivated &&
+        event.touches.length === 1 &&
+        event.cancelable
+      ) {
+        event.preventDefault();
       }
     };
 
     const onEnd = (event: PointerEvent) => {
-      if (press && event.pointerId !== press.pointerId) return;
-      const wasBoosted = boosted;
-      releaseBoost(true);
-      if (wasBoosted && event.type === 'pointerup') {
+      if (!press || event.pointerId !== press.pointerId) return;
+      if (holdActivated && event.type === 'pointerup') {
+        const vertical = event.clientY - press.y;
+        const horizontal = Math.abs(event.clientX - press.x);
+        releaseBoost(
+          press.touch &&
+            vertical >= LOCK_BOOST_SWIPE_PX &&
+            vertical > horizontal
+        );
         event.preventDefault();
         event.stopPropagation();
+        return;
       }
+      releaseBoost();
     };
 
-    const onInterrupt = () => releaseBoost(true);
+    const onInterrupt = () => releaseBoost();
 
     const onContextMenu = (event: Event) => {
-      if (
-        pageAt(event.target) &&
-        (press || boosted || Date.now() < suppressTapUntil)
-      ) {
+      if (pageAt(event.target) && (press || Date.now() < suppressTapUntil)) {
         event.preventDefault();
       }
     };
@@ -457,6 +508,7 @@ export function LocalAudiobook({
 
     window.addEventListener('pointerdown', onDown, { passive: true });
     window.addEventListener('pointermove', onMove, { passive: true });
+    touchRoot.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('pointerup', onEnd, true);
     window.addEventListener('pointercancel', onEnd, true);
     window.addEventListener('contextmenu', onContextMenu);
@@ -468,10 +520,11 @@ export function LocalAudiobook({
     document.addEventListener('visibilitychange', onInterrupt);
 
     return () => {
-      releaseBoost(false);
+      releaseBoost();
       delete document.documentElement.dataset.audiobookPlaying;
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
+      touchRoot.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('pointerup', onEnd, true);
       window.removeEventListener('pointercancel', onEnd, true);
       window.removeEventListener('contextmenu', onContextMenu);
@@ -482,7 +535,7 @@ export function LocalAudiobook({
       window.removeEventListener('blur', onInterrupt);
       document.removeEventListener('visibilitychange', onInterrupt);
     };
-  }, [status.state]);
+  }, [status.state, changeSpeedBoost]);
 
   const openPlayer = () => {
     setSelectedPosition(getPosition());
@@ -556,7 +609,7 @@ export function LocalAudiobook({
     playbackRef.current?.controller.abort();
     playbackRef.current = null;
     resetPlaybackRefs();
-    setHoldBoostRate(null);
+    changeSpeedBoost(null);
     setScrubProgress(null);
     setScrubberPage(null);
     updateProgressVisual(0, true);
@@ -640,8 +693,7 @@ export function LocalAudiobook({
       ? !playback.player.paused
       : desiredPlayingRef.current;
     playback.player.pause();
-    setHoldBoostRate(null);
-    setAudioRate(playback.player, rateRef.current);
+    if (speedBoostRef.current !== 'locked') changeSpeedBoost(null);
     setScrubProgress(fraction);
     const target = locateTimelinePosition(activePage.timeline, fraction);
     const targetChunk = activePage.chunks[target.chunkIndex];
@@ -972,7 +1024,7 @@ export function LocalAudiobook({
         playback.controller.abort();
         playbackRef.current = null;
         resetPlaybackRefs();
-        setHoldBoostRate(null);
+        changeSpeedBoost(null);
         setScrubProgress(null);
         setScrubberPage(null);
         updateProgressVisual(0, true);
@@ -981,19 +1033,23 @@ export function LocalAudiobook({
     }
   };
 
-  const activeBoostRate = status.state === 'playing' ? holdBoostRate : null;
+  const boostLocked = speedBoost === 'locked';
+  const showHeldBoost =
+    !boostLocked && speedBoost !== null && status.state === 'playing';
+  const boostLabel = `${String(boostedAudiobookRate(rate)).replace('.', ',')}×`;
 
   const changeRate = (nextRate: number) => {
     rateRef.current = nextRate;
-    const player = playbackRef.current?.player;
-    if (player) {
-      setAudioRate(
-        player,
-        activeBoostRate !== null ? boostedAudiobookRate(nextRate) : nextRate
-      );
-    }
-    if (activeBoostRate !== null) {
-      setHoldBoostRate(boostedAudiobookRate(nextRate));
+    if (speedBoostRef.current === 'locked') {
+      changeSpeedBoost(null);
+    } else {
+      const player = playbackRef.current?.player;
+      if (player) {
+        setAudioRate(
+          player,
+          speedBoostRef.current ? boostedAudiobookRate(nextRate) : nextRate
+        );
+      }
     }
     setRate(nextRate);
     savePreference(ratePreference, String(nextRate));
@@ -1004,7 +1060,7 @@ export function LocalAudiobook({
       case 'loading':
         return;
       case 'playing': {
-        setHoldBoostRate(null);
+        if (speedBoostRef.current !== 'locked') changeSpeedBoost(null);
         desiredPlayingRef.current = false;
         const playback = playbackRef.current;
         if (playback) {
@@ -1081,7 +1137,10 @@ export function LocalAudiobook({
   const downloadPercent = `${Math.floor((downloadedBytes / progressMax) * 100)}%`;
 
   return (
-    <fieldset className="pointer-events-auto flex shrink-0 items-center gap-1">
+    <fieldset
+      ref={controlsRef}
+      className="pointer-events-auto flex shrink-0 items-center gap-1"
+    >
       <legend className="sr-only">Odtwarzacz audiobooka</legend>
       <button
         type="button"
@@ -1173,13 +1232,35 @@ export function LocalAudiobook({
         </div>
       )}
 
-      {activeBoostRate !== null && (
+      {boostLocked && (
+        <button
+          type="button"
+          data-audiobook-boost
+          aria-label={`Odblokuj przyspieszenie ${boostLabel}`}
+          title="Odblokuj przyspieszenie"
+          className={`${speedBoostClass} min-h-11 cursor-pointer hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 active:opacity-80 dark:hover:bg-zinc-300`}
+          onClick={(event) => {
+            if (document.activeElement === event.currentTarget) {
+              playButtonRef.current?.focus({ preventScroll: true });
+            }
+            changeSpeedBoost(null);
+          }}
+        >
+          <Lock className="size-3.5" aria-hidden="true" />
+          <span>{boostLabel}</span>
+        </button>
+      )}
+
+      {showHeldBoost && (
         <output
           data-audiobook-boost
-          className="pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+5.5rem)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-zinc-900/90 px-3.5 py-1.5 text-xs font-bold text-white tabular-nums shadow-lg dark:bg-zinc-100/95 dark:text-zinc-900"
+          className={`${speedBoostClass} pointer-events-none`}
         >
           <FastForward className="size-3.5" aria-hidden="true" />
-          <span>{String(activeBoostRate).replace('.', ',')}×</span>
+          <span>{boostLabel}</span>
+          {speedBoost === 'held-touch' && (
+            <span>Przesuń w dół, by zablokować</span>
+          )}
         </output>
       )}
 
