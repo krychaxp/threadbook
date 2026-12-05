@@ -322,13 +322,13 @@ export function PostCard({
               aria-haspopup="dialog"
               aria-label={
                 hasQuiz
-                  ? 'Quiz — zobacz test wiedzy'
-                  : 'Quiz — wygeneruj test wiedzy'
+                  ? 'Test — zobacz wynik'
+                  : 'Test — sprawdź, co zapamiętałeś'
               }
               title={
                 hasQuiz
-                  ? 'Zobacz wygenerowany test wiedzy (AI)'
-                  : 'Test wiedzy (AI)'
+                  ? 'Zobacz wynik testu (AI)'
+                  : 'Test — sprawdź, co zapamiętałeś (AI)'
               }
               data-has-quiz={hasQuiz ? 'true' : 'false'}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
@@ -338,7 +338,7 @@ export function PostCard({
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Quiz
+              Test
             </button>
           </div>
         </div>

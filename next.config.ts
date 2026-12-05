@@ -4,6 +4,11 @@ const nextConfig: NextConfig = {
   agentRules: false,
   distDir: process.env.NEXT_DIST_DIR || '.next',
   logging: { serverFunctions: false },
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '2mb',
+    },
+  },
   typescript: {
     tsconfigPath:
       process.env.NEXT_DIST_DIR === '.next-visual'

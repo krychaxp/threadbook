@@ -6,20 +6,45 @@ import { env } from '@/utils/env';
 import {
   MAX_CONTEXT_TEXT_CHARS,
   MAX_CURRENT_TEXT_CHARS,
+  normalizeAudioDataUrl,
   normalizeTextForQuiz,
-  QuizRequestSchema,
-  QuizResponseSchema,
-  type GeneratedQuiz,
-  type QuizQuestion,
+  RecallFeedbackSchema,
+  RecallRequestSchema,
+  type RecallEvaluation,
+  type RecallFeedback,
+  type RecallRequestPayload,
 } from '@/lib/quizTypes';
 
 const AI_GATEWAY_CHAT_URL = 'https://ai-gateway.vercel.sh/v1/chat/completions';
 
-const QUIZ_MODEL_CANDIDATES = [
+const TEXT_MODEL_CANDIDATES = [
   'nvidia/nemotron-3.5-lightning-free',
   'google/gemini-2.5-flash-lite',
   'openai/gpt-4.1-nano',
 ] as const;
+
+const AUDIO_MODEL_CANDIDATES = [
+  'google/gemini-2.5-flash-lite',
+  'google/gemini-2.5-flash',
+] as const;
+
+type GatewayUserContent =
+  | string
+  | Array<
+      | { type: 'text'; text: string }
+      | {
+          type: 'file';
+          file: {
+            filename: string;
+            file_data: string;
+          };
+        }
+    >;
+
+interface GatewayMessage {
+  role: 'system' | 'user';
+  content: GatewayUserContent;
+}
 
 interface GatewayResponse {
   choices?: Array<{
@@ -56,50 +81,42 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
   }
 }
 
-function shuffleQuestionOptions(item: QuizQuestion): QuizQuestion {
-  const indexed = item.options.map((text, idx) => ({
-    text,
-    isCorrect: idx === item.correctIndex,
-  }));
-  for (let i = indexed.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
-  }
-  const correctIndex = indexed.findIndex((o) => o.isCorrect) as 0 | 1 | 2 | 3;
-  return {
-    ...item,
-    options: [
-      indexed[0].text,
-      indexed[1].text,
-      indexed[2].text,
-      indexed[3].text,
-    ],
-    correctIndex,
-  };
+function normalizeStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter((item) => item.length >= 2)
+    .slice(0, 5);
 }
 
-function parseQuizQuestions(rawContent: string): QuizQuestion[] | null {
+function parseRecallFeedback(
+  rawContent: string,
+  usedAudio: boolean
+): RecallFeedback | null {
   const obj = extractJsonObject(rawContent);
   if (!obj) return null;
 
-  // Clamp at most 4 questions in case a model returns 5
-  const rawQuestions = Array.isArray(obj.questions)
-    ? obj.questions.slice(0, 4)
-    : obj.questions;
+  const rawTranscript =
+    usedAudio && typeof obj.transcript === 'string' && obj.transcript.trim()
+      ? obj.transcript.trim()
+      : undefined;
 
-  const parsed = QuizResponseSchema.safeParse({ questions: rawQuestions });
+  const candidate = {
+    verdict: obj.verdict,
+    summary: obj.summary,
+    remembered: normalizeStringList(obj.remembered),
+    missed: normalizeStringList(obj.missed),
+    mainTakeaway: obj.mainTakeaway,
+    ...(rawTranscript ? { transcript: rawTranscript } : {}),
+  };
+
+  const parsed = RecallFeedbackSchema.safeParse(candidate);
   if (!parsed.success) return null;
-  return parsed.data.questions.map(shuffleQuestionOptions);
+  return parsed.data;
 }
 
-function buildMessages(input: {
-  bookTitle: string;
-  chapterTitle?: string;
-  currentPageNumber: number;
-  currentText: string;
-  previousText?: string;
-  nextText?: string;
-}): Array<{ role: 'system' | 'user'; content: string }> {
+function buildMessages(input: RecallRequestPayload): GatewayMessage[] {
   const current = normalizeTextForQuiz(
     input.currentText,
     MAX_CURRENT_TEXT_CHARS
@@ -110,15 +127,31 @@ function buildMessages(input: {
   const next = input.nextText
     ? normalizeTextForQuiz(input.nextText, MAX_CONTEXT_TEXT_CHARS)
     : '';
+  const hasAudio = Boolean(input.audio);
+  const hasWrittenAnswer = Boolean(input.userAnswer);
 
   const system = [
-    'Jesteś nauczycielem tworzącym krótki test sprawdzający zrozumienie tekstu z książki.',
+    'Jesteś wymagającym, ale życzliwym trenerem aktywnego czytania (active recall).',
+    'Twoim zadaniem jest sprawdzić, co czytelnik zapamiętał z [BIEŻĄCA STRONA] na podstawie jego odpowiedzi (pisemnej i/lub załączonego nagrania głosowego).',
     'Zasady bezwzględne:',
-    '1. Wygeneruj od 2 do 4 zamkniętych pytań wielokrotnego wyboru (2–3 przy krótszym fragmencie, 3–4 przy gęstej treści).',
-    '2. Poprzednia i kolejna strona służą WYŁĄCZNIE do zrozumienia kontekstu (ciągłość zdania, zaimki, tło wątku). Każde pytanie i odpowiedź muszą dotyczyć treści z [BIEŻĄCA STRONA].',
-    '3. Każde pytanie musi mieć dokładnie 4 sensowne, rozłączne opcje odpowiedzi (tylko jedna poprawna) oraz krótkie 1-zdaniowe wyjaśnienie oparte wyłącznie na [BIEŻĄCA STRONA] bez dopisywania przykładów spoza tekstu.',
-    '4. Pisz w języku, w którym napisana jest [BIEŻĄCA STRONA] (zazwyczaj po polsku).',
-    '5. Zwróć WYŁĄCZNIE czysty JSON bez markdowna: {"questions":[{"question":string,"options":[string,string,string,string],"correctIndex":0|1|2|3,"explanation":string}]}.',
+    '1. Oceniaj odpowiedź WYŁĄCZNIE względem faktów, tez i głównego wątku z [BIEŻĄCA STRONA].',
+    '2. [POPRZEDNIA STRONA] i [KOLEJNA STRONA] służą WYŁĄCZNIE do zrozumienia kontekstu (ciągłość zdania, zaimki, tło wątku). Nigdy nie zarzucaj czytelnikowi, że pominął coś występującego tylko na sąsiednich stronach.',
+    '3. Sprawdź, czy czytelnik uchwycił główny wątek [BIEŻĄCA STRONA] oraz wskaż konkretnie: co dobrze zapamiętał i o czym ważnym z tej strony zapomniał lub co przekręcił.',
+    '4. Wybierz verdict:',
+    '   - "strong": czytelnik trafnie uchwycił główny wątek i kluczowe punkty strony.',
+    '   - "partial": czytelnik pamięta ogólny temat lub część faktów, ale pominął istotne elementy głównego wątku.',
+    '   - "missed": czytelnik nie uchwycił głównego wątku, odpowiedział błędnie/obok tematu albo nagranie jest puste/niezrozumiałe.',
+    '5. Pisz bezpośrednio do czytelnika, konkretnie i zwięźle, w języku [BIEŻĄCA STRONA] (zazwyczaj po polsku).',
+    hasAudio
+      ? '6. Ponieważ dołączono nagranie głosowe, dodaj pole "transcript" z wierną transkrypcją wypowiedzi użytkownika. Jeśli oprócz głosówki jest też tekst pisemny, oceń oba łącznie.'
+      : '6. Nie dodawaj pola "transcript" (odpowiedź jest wyłącznie pisemna).',
+    '7. Zwróć WYŁĄCZNIE czysty JSON bez markdowna: {"verdict":"strong"|"partial"|"missed","summary":string,"remembered":[string],"missed":[string],"mainTakeaway":string' +
+      (hasAudio ? ',"transcript":string' : '') +
+      '}.',
+    '   - summary: 2–3 zwięzłe zdania feedbacku (co poszło dobrze i na co zwrócić uwagę).',
+    '   - remembered: 0–4 konkretne, krótkie punkty z [BIEŻĄCA STRONA], które czytelnik dobrze zapamiętał.',
+    '   - missed: 0–4 ważne punkty z [BIEŻĄCA STRONA], o których zapomniał lub które pomylił (pusta tablica [], jeśli nie pominął nic istotnego).',
+    '   - mainTakeaway: 1–2 zdania podsumowujące główny wątek [BIEŻĄCA STRONA].',
   ].join('\n');
 
   const userParts = [
@@ -126,26 +159,54 @@ function buildMessages(input: {
     input.chapterTitle ? `Rozdział: ${input.chapterTitle}` : null,
     `Numer bieżącej strony/fragmentu: ${input.currentPageNumber}`,
     previous ? `\n[POPRZEDNIA STRONA - TYLKO KONTEKST]\n${previous}` : null,
-    `\n[BIEŻĄCA STRONA - PODSTAWA PYTAŃ]\n${current}`,
+    `\n[BIEŻĄCA STRONA - PODSTAWA OCENY]\n${current}`,
     next ? `\n[KOLEJNA STRONA - TYLKO KONTEKST]\n${next}` : null,
+    hasWrittenAnswer
+      ? `\n[ODPOWIEDŹ PISEMNA CZYTELNIKA]\n${input.userAnswer}`
+      : null,
+    hasAudio
+      ? '\n[ODPOWIEDŹ GŁOSOWA CZYTELNIKA]\nZałączono nagranie audio z odpowiedzią czytelnika na pytanie: „Co zapamiętałeś z tej strony?”. Odsłuchaj je, zrób krótką transkrypcję w polu "transcript" i oceń, czy uchwycił główny wątek.'
+      : null,
   ].filter(Boolean);
+
+  const userText = userParts.join('\n');
+
+  if (input.audio) {
+    return [
+      { role: 'system', content: system },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: userText },
+          {
+            type: 'file',
+            file: {
+              filename: input.audio.filename,
+              file_data: normalizeAudioDataUrl(input.audio.dataUrl),
+            },
+          },
+        ],
+      },
+    ];
+  }
 
   return [
     { role: 'system', content: system },
-    { role: 'user', content: userParts.join('\n') },
+    { role: 'user', content: userText },
   ];
 }
 
-async function requestModelQuiz(
+async function requestModelRecall(
   apiKey: string,
   model: string,
-  messages: Array<{ role: 'system' | 'user'; content: string }>
-): Promise<QuizQuestion[]> {
+  messages: GatewayMessage[],
+  usedAudio: boolean
+): Promise<RecallFeedback> {
   const body: Record<string, unknown> = {
     model,
     messages,
     temperature: 0.2,
-    max_tokens: 1100,
+    max_tokens: 1200,
     response_format: { type: 'json_object' },
   };
 
@@ -160,7 +221,7 @@ async function requestModelQuiz(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(usedAudio ? 25_000 : 15_000),
   });
 
   const data = (await response
@@ -176,34 +237,42 @@ async function requestModelQuiz(
     throw new Error(`Pusta odpowiedź modelu (${model}).`);
   }
 
-  const questions = parseQuizQuestions(rawContent);
-  if (!questions) {
+  const feedback = parseRecallFeedback(rawContent, usedAudio);
+  if (!feedback) {
     throw new Error(`Niepoprawny format JSON z modelu (${model}).`);
   }
 
-  return questions;
+  return feedback;
 }
 
-type QuizActionResult =
-  | { ok: true; quiz: GeneratedQuiz }
+type RecallActionResult =
+  | { ok: true; evaluation: RecallEvaluation }
   | { ok: false; error: string };
 
-export async function generateQuiz(input: unknown): Promise<QuizActionResult> {
+export async function evaluatePageRecall(
+  input: unknown
+): Promise<RecallActionResult> {
   const apiKey = getGatewayApiKey();
   if (!apiKey) {
-    return { ok: false, error: 'Generowanie testów wiedzy nie jest włączone.' };
+    return {
+      ok: false,
+      error: 'Sprawdzanie zapamiętanej treści nie jest włączone.',
+    };
   }
 
-  const parsedRequest = QuizRequestSchema.safeParse(input);
+  const parsedRequest = RecallRequestSchema.safeParse(input);
   if (!parsedRequest.success) {
-    return { ok: false, error: 'Nieprawidłowe dane do wygenerowania testu.' };
+    return {
+      ok: false,
+      error: 'Wpisz odpowiedź lub nagraj głosówkę, aby sprawdzić stronę.',
+    };
   }
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return {
       ok: false,
-      error: 'Generowanie testów wiedzy jest chwilowo niedostępne.',
+      error: 'Sprawdzanie zapamiętanej treści jest chwilowo niedostępne.',
     };
   }
 
@@ -212,7 +281,7 @@ export async function generateQuiz(input: unknown): Promise<QuizActionResult> {
     error: authError,
   } = await supabase.auth.getUser();
   if (authError || !user || user.is_anonymous) {
-    return { ok: false, error: 'Zaloguj się, aby wygenerować test wiedzy.' };
+    return { ok: false, error: 'Zaloguj się, aby sprawdzić swoją odpowiedź.' };
   }
 
   const quota = await claimRequestQuota('quiz', user.id);
@@ -220,25 +289,43 @@ export async function generateQuiz(input: unknown): Promise<QuizActionResult> {
     return {
       ok: false,
       error:
-        'Dzienny limit generowania testów został wykorzystany. Spróbuj jutro po północy UTC.',
+        'Dzienny limit testów został wykorzystany. Spróbuj jutro po północy UTC.',
     };
   }
   if (quota === 'unavailable') {
     return {
       ok: false,
-      error: 'Generowanie testów wiedzy jest chwilowo niedostępne.',
+      error: 'Sprawdzanie zapamiętanej treści jest chwilowo niedostępne.',
     };
   }
 
+  const usedAudio = Boolean(parsedRequest.data.audio);
   const messages = buildMessages(parsedRequest.data);
-  for (const model of QUIZ_MODEL_CANDIDATES) {
+  const candidates = usedAudio ? AUDIO_MODEL_CANDIDATES : TEXT_MODEL_CANDIDATES;
+
+  for (const model of candidates) {
     try {
-      const questions = await requestModelQuiz(apiKey, model, messages);
-      return { ok: true, quiz: { questions, model } };
+      const feedback = await requestModelRecall(
+        apiKey,
+        model,
+        messages,
+        usedAudio
+      );
+      return {
+        ok: true,
+        evaluation: {
+          feedback,
+          ...(parsedRequest.data.userAnswer
+            ? { userAnswer: parsedRequest.data.userAnswer }
+            : {}),
+          usedAudio,
+          model,
+        },
+      };
     } catch (error) {
-      // Keep user text and provider response bodies out of logs.
+      // Keep user text, voice recordings, and provider response bodies out of logs.
       console.warn(
-        'Quiz generation failed',
+        'Recall evaluation failed',
         model,
         error instanceof Error ? error.name : 'UnknownError'
       );
@@ -247,6 +334,6 @@ export async function generateQuiz(input: unknown): Promise<QuizActionResult> {
 
   return {
     ok: false,
-    error: 'Nie udało się wygenerować pytań. Spróbuj ponownie za chwilę.',
+    error: 'Nie udało się ocenić odpowiedzi. Spróbuj ponownie za chwilę.',
   };
 }
