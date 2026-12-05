@@ -50,6 +50,18 @@ type ActivePageSnapshot = {
   timeline: AudiobookTimeline;
 };
 
+type LiveClip = {
+  position: number;
+  chunkIndex: number;
+};
+
+type PreparedPage = {
+  position: number;
+  chunks: AudiobookChunk[];
+  timeline: AudiobookTimeline;
+  clipCache: Map<number, Blob>;
+};
+
 type Playback = {
   controller: AbortController;
   player: HTMLAudioElement;
@@ -111,6 +123,7 @@ function playClip(
   options: {
     offsetFraction: number;
     autoPlay: boolean;
+    onLoaded?: () => void;
     onStatus: (state: 'playing' | 'paused') => void;
     onProgress?: (clipFraction: number) => void;
   }
@@ -119,6 +132,13 @@ function playClip(
   const url = URL.createObjectURL(audio);
   const events = new AbortController();
   let appliedOffset = options.offsetFraction <= 0;
+  let notifiedLoaded = false;
+
+  const markLoaded = () => {
+    if (notifiedLoaded) return;
+    notifiedLoaded = true;
+    options.onLoaded?.();
+  };
 
   const applyOffset = () => {
     if (
@@ -138,11 +158,19 @@ function playClip(
 
   return new Promise<void>((resolve, reject) => {
     const listenerOptions = { signal: events.signal };
-    player.addEventListener('loadedmetadata', applyOffset, listenerOptions);
+    player.addEventListener(
+      'loadedmetadata',
+      () => {
+        applyOffset();
+        markLoaded();
+      },
+      listenerOptions
+    );
     player.addEventListener(
       'playing',
       () => {
         applyOffset();
+        markLoaded();
         options.onStatus('playing');
       },
       listenerOptions
@@ -208,7 +236,8 @@ export function LocalAudiobook({
   const [progressError, setProgressError] = useState<string | null>(null);
   const playbackRef = useRef<Playback | null>(null);
   const activePageRef = useRef<ActivePageSnapshot | null>(null);
-  const currentChunkIndexRef = useRef(0);
+  const liveClipRef = useRef<LiveClip | null>(null);
+  const desiredPlayingRef = useRef(false);
   const seekControllerRef = useRef<AbortController | null>(null);
   const pendingSeekRef = useRef<PendingSeek | null>(null);
   const scrubbingRef = useRef(false);
@@ -293,13 +322,20 @@ export function LocalAudiobook({
     const tick = () => {
       const playback = playbackRef.current;
       const activePage = activePageRef.current;
-      if (playback && activePage && !scrubbingRef.current) {
+      const liveClip = liveClipRef.current;
+      if (
+        playback &&
+        activePage &&
+        liveClip &&
+        liveClip.position === activePage.position &&
+        !scrubbingRef.current
+      ) {
         const { player } = playback;
         if (Number.isFinite(player.duration) && player.duration > 0) {
           const clipFraction = player.currentTime / player.duration;
           const next = progressForClip(
             activePage.timeline,
-            currentChunkIndexRef.current,
+            liveClip.chunkIndex,
             clipFraction
           );
           updateProgressVisual(next, false);
@@ -502,7 +538,8 @@ export function LocalAudiobook({
 
   const resetPlaybackRefs = () => {
     activePageRef.current = null;
-    currentChunkIndexRef.current = 0;
+    liveClipRef.current = null;
+    desiredPlayingRef.current = false;
     seekControllerRef.current = null;
     pendingSeekRef.current = null;
     scrubbingRef.current = false;
@@ -522,10 +559,26 @@ export function LocalAudiobook({
     onHighlight(null);
   };
 
+  const resume = () => {
+    const playback = playbackRef.current;
+    if (!playback) return;
+    void playback.player.play().catch((error: unknown) => {
+      if (
+        playback.controller.signal.aborted ||
+        (error instanceof DOMException && error.name === 'NotAllowedError')
+      )
+        return;
+      stop();
+      const message = 'Nie udało się wznowić odtwarzania.';
+      setStatus({ state: 'error', message });
+    });
+  };
+
   const applySeek = (fraction: number, resumePlaying: boolean) => {
     const playback = playbackRef.current;
     const activePage = activePageRef.current;
-    if (!playback || !activePage) return;
+    const seekController = seekControllerRef.current;
+    if (!playback || !activePage || !seekController) return;
     const target = locateTimelinePosition(activePage.timeline, fraction);
     const targetChunk = activePage.chunks[target.chunkIndex];
     const visualProgress = progressForClip(
@@ -538,47 +591,47 @@ export function LocalAudiobook({
       lastHighlightRef.current = targetChunk;
       onHighlight(targetChunk);
     }
+    desiredPlayingRef.current = resumePlaying;
     const { player } = playback;
+    const live = liveClipRef.current;
     if (
-      target.chunkIndex === currentChunkIndexRef.current &&
+      !pendingSeekRef.current &&
+      live !== null &&
+      live.position === activePage.position &&
+      live.chunkIndex === target.chunkIndex &&
       Number.isFinite(player.duration) &&
       player.duration > 0
     ) {
-      player.currentTime = target.offsetFraction * player.duration;
+      player.currentTime = Math.min(
+        player.duration * 0.99,
+        target.offsetFraction * player.duration
+      );
       if (resumePlaying) {
-        void player.play().catch((error: unknown) => {
-          if (
-            playback.controller.signal.aborted ||
-            (error instanceof DOMException && error.name === 'NotAllowedError')
-          )
-            return;
-          stop();
-          setStatus({
-            state: 'error',
-            message: 'Nie udało się wznowić odtwarzania.',
-          });
-        });
+        resume();
       } else {
         player.pause();
         setStatus({ state: 'paused', position: activePage.position });
       }
       return;
     }
+    liveClipRef.current = null;
     pendingSeekRef.current = {
       chunkIndex: target.chunkIndex,
       offsetFraction: target.offsetFraction,
       autoPlay: resumePlaying,
     };
+    seekController.abort(new DOMException('Seek', 'AbortError'));
     player.pause();
-    seekControllerRef.current?.abort(new DOMException('Seek', 'AbortError'));
   };
 
   const handleScrubStart = (fraction: number) => {
     const playback = playbackRef.current;
     const activePage = activePageRef.current;
-    if (!playback || !activePage) return;
+    if (!playback || !activePage || !seekControllerRef.current) return;
     scrubbingRef.current = true;
-    wasPlayingBeforeScrubRef.current = !playback.player.paused;
+    wasPlayingBeforeScrubRef.current = liveClipRef.current
+      ? !playback.player.paused
+      : desiredPlayingRef.current;
     playback.player.pause();
     setHoldBoostRate(null);
     setAudioRate(playback.player, rateRef.current);
@@ -590,7 +643,7 @@ export function LocalAudiobook({
 
   const handleScrubMove = (fraction: number) => {
     const activePage = activePageRef.current;
-    if (!activePage) return;
+    if (!activePage || !seekControllerRef.current) return;
     setScrubProgress(fraction);
     const target = locateTimelinePosition(activePage.timeline, fraction);
     const targetChunk = activePage.chunks[target.chunkIndex];
@@ -598,29 +651,33 @@ export function LocalAudiobook({
   };
 
   const handleScrubEnd = (fraction: number) => {
-    if (!activePageRef.current) return;
     const shouldResume = wasPlayingBeforeScrubRef.current;
     scrubbingRef.current = false;
     setScrubProgress(null);
+    if (!activePageRef.current || !seekControllerRef.current) return;
     applySeek(fraction, shouldResume);
   };
 
   const handleScrubCancel = () => {
     const playback = playbackRef.current;
-    if (!playback || !activePageRef.current) return;
     const shouldResume = wasPlayingBeforeScrubRef.current;
     scrubbingRef.current = false;
     setScrubProgress(null);
+    if (!playback || !activePageRef.current) return;
     if (lastHighlightRef.current) onHighlight(lastHighlightRef.current);
-    if (shouldResume) {
+    if (shouldResume && liveClipRef.current) {
       void playback.player.play().catch(() => {});
     }
   };
 
   const handleStepSeek = (fraction: number) => {
     const playback = playbackRef.current;
-    if (!playback || !activePageRef.current) return;
-    applySeek(fraction, !playback.player.paused);
+    if (!playback || !activePageRef.current || !seekControllerRef.current)
+      return;
+    const shouldResume = liveClipRef.current
+      ? !playback.player.paused
+      : desiredPlayingRef.current;
+    applySeek(fraction, shouldResume);
   };
 
   const start = async (first: number, last: number) => {
@@ -632,6 +689,7 @@ export function LocalAudiobook({
       player: new Audio(),
     };
     playbackRef.current = playback;
+    desiredPlayingRef.current = true;
     const {
       player,
       controller: { signal },
@@ -639,16 +697,55 @@ export function LocalAudiobook({
     setAudioRate(player, rateRef.current);
     setStatus({ state: 'loading' });
 
+    const preparedPages = new Map<number, Promise<PreparedPage | null>>();
+
+    const getPreparedPage = (pos: number): Promise<PreparedPage | null> => {
+      if (pos > last) return Promise.resolve(null);
+      const existing = preparedPages.get(pos);
+      if (existing) return existing;
+      const loading = (async (): Promise<PreparedPage | null> => {
+        signal.throwIfAborted();
+        const text = await readText(pos);
+        signal.throwIfAborted();
+        const chunks = splitPositionChunks(text, pos);
+        if (!chunks.length) return null;
+        return {
+          position: pos,
+          chunks,
+          timeline: buildAudiobookTimeline(chunks),
+          clipCache: new Map<number, Blob>(),
+        };
+      })().catch((error: unknown) => {
+        preparedPages.delete(pos);
+        throw error;
+      });
+      preparedPages.set(pos, loading);
+      return loading;
+    };
+
+    const findNextPreparedPage = async (
+      fromPos: number
+    ): Promise<PreparedPage | null> => {
+      for (let pos = fromPos; pos <= last; pos++) {
+        signal.throwIfAborted();
+        const page = await getPreparedPage(pos);
+        if (page) return page;
+      }
+      return null;
+    };
+
     try {
       let foundAnyChunk = false;
       let worker: Worker | null = null;
 
       for (let position = first; position <= last; position++) {
         signal.throwIfAborted();
-        const text = await readText(position);
+        const prepared = await getPreparedPage(position);
         signal.throwIfAborted();
-        const pageChunks = splitPositionChunks(text, position);
-        if (!pageChunks.length) continue;
+        if (!prepared) {
+          preparedPages.delete(position);
+          continue;
+        }
         foundAnyChunk = true;
 
         if (!worker) {
@@ -666,13 +763,13 @@ export function LocalAudiobook({
           );
         }
 
-        const timeline = buildAudiobookTimeline(pageChunks);
-        const clipCache = new Map<number, Blob>();
+        const { chunks: pageChunks, timeline, clipCache } = prepared;
         activePageRef.current = { position, chunks: pageChunks, timeline };
-        currentChunkIndexRef.current = 0;
+        liveClipRef.current = null;
         pendingSeekRef.current = null;
         scrubbingRef.current = false;
         lastHighlightRef.current = null;
+        setScrubProgress(null);
         setScrubberPage(position);
         updateProgressVisual(0, true);
 
@@ -688,22 +785,49 @@ export function LocalAudiobook({
           signal.addEventListener('abort', onOuterAbort, { once: true });
 
           let nextFetchIndex = startChunkIndex;
+          let prefetchedNextPage = false;
           const activeWorker = worker;
           const clips = bufferAudiobook(async () => {
-            if (nextFetchIndex >= pageChunks.length) return null;
-            const chunkIndex = nextFetchIndex++;
-            const chunk = pageChunks[chunkIndex];
-            const cached = clipCache.get(chunkIndex);
-            if (cached) return { audio: cached, chunk, chunkIndex };
-            const result = await requestAudiobook(
-              activeWorker,
-              { type: 'speech', voice, text: chunk.text },
-              seekController.signal
-            );
-            if (!('audio' in result))
-              throw new Error('Lektor nie zwrócił nagrania.');
-            clipCache.set(chunkIndex, result.audio);
-            return { audio: result.audio, chunk, chunkIndex };
+            if (nextFetchIndex < pageChunks.length) {
+              const chunkIndex = nextFetchIndex++;
+              const chunk = pageChunks[chunkIndex];
+              const cached = clipCache.get(chunkIndex);
+              if (cached) return { audio: cached, chunk, chunkIndex };
+              const result = await requestAudiobook(
+                activeWorker,
+                { type: 'speech', voice, text: chunk.text },
+                seekController.signal
+              );
+              if (!('audio' in result))
+                throw new Error('Lektor nie zwrócił nagrania.');
+              clipCache.set(chunkIndex, result.audio);
+              return { audio: result.audio, chunk, chunkIndex };
+            }
+            if (!prefetchedNextPage && position < last) {
+              prefetchedNextPage = true;
+              try {
+                const nextPage = await findNextPreparedPage(position + 1);
+                if (
+                  nextPage &&
+                  !seekController.signal.aborted &&
+                  !nextPage.clipCache.has(0)
+                ) {
+                  const firstChunk = nextPage.chunks[0];
+                  const result = await requestAudiobook(
+                    activeWorker,
+                    { type: 'speech', voice, text: firstChunk.text },
+                    seekController.signal
+                  );
+                  if ('audio' in result) {
+                    nextPage.clipCache.set(0, result.audio);
+                  }
+                }
+              } catch (error) {
+                if (seekController.signal.aborted) throw error;
+                // Prefetch errors surface cleanly when playback advances to the next position.
+              }
+            }
+            return null;
           }, seekController.signal);
 
           let jumped = false;
@@ -712,7 +836,6 @@ export function LocalAudiobook({
 
           try {
             for await (const clip of clips) {
-              currentChunkIndexRef.current = clip.chunkIndex;
               lastHighlightRef.current = clip.chunk;
               const startProgress = progressForClip(
                 timeline,
@@ -720,25 +843,52 @@ export function LocalAudiobook({
                 initialOffset
               );
               updateProgressVisual(startProgress, true);
-              await playClip(player, seekController.signal, clip.audio, {
-                offsetFraction: initialOffset,
-                autoPlay: shouldAutoPlay,
-                onStatus: (state) => {
-                  if (signal.aborted || seekController.signal.aborted) return;
-                  if (scrubbingRef.current && state === 'paused') return;
-                  setStatus({ state, position: clip.chunk.position });
-                  onHighlight(clip.chunk);
-                },
-                onProgress: (clipFraction) => {
-                  if (scrubbingRef.current) return;
-                  const next = progressForClip(
-                    timeline,
-                    clip.chunkIndex,
-                    clipFraction
-                  );
-                  updateProgressVisual(next, false);
-                },
-              });
+              const shouldStartPlaying =
+                shouldAutoPlay && desiredPlayingRef.current;
+              try {
+                await playClip(player, seekController.signal, clip.audio, {
+                  offsetFraction: initialOffset,
+                  autoPlay: shouldStartPlaying,
+                  onLoaded: () => {
+                    if (signal.aborted || seekController.signal.aborted) return;
+                    liveClipRef.current = {
+                      position: clip.chunk.position,
+                      chunkIndex: clip.chunkIndex,
+                    };
+                    if (!desiredPlayingRef.current && !player.paused) {
+                      player.pause();
+                    } else if (
+                      desiredPlayingRef.current &&
+                      player.paused &&
+                      !scrubbingRef.current
+                    ) {
+                      resume();
+                    }
+                  },
+                  onStatus: (state) => {
+                    if (signal.aborted || seekController.signal.aborted) return;
+                    if (scrubbingRef.current && state === 'paused') return;
+                    if (state === 'playing' && !desiredPlayingRef.current) {
+                      player.pause();
+                      return;
+                    }
+                    desiredPlayingRef.current = state === 'playing';
+                    setStatus({ state, position: clip.chunk.position });
+                    onHighlight(clip.chunk);
+                  },
+                  onProgress: (clipFraction) => {
+                    if (scrubbingRef.current) return;
+                    const next = progressForClip(
+                      timeline,
+                      clip.chunkIndex,
+                      clipFraction
+                    );
+                    updateProgressVisual(next, false);
+                  },
+                });
+              } finally {
+                liveClipRef.current = null;
+              }
               initialOffset = 0;
               shouldAutoPlay = true;
             }
@@ -762,6 +912,12 @@ export function LocalAudiobook({
 
           if (!jumped) break;
         }
+
+        activePageRef.current = null;
+        liveClipRef.current = null;
+        scrubbingRef.current = false;
+        setScrubProgress(null);
+        preparedPages.delete(position);
 
         signal.throwIfAborted();
         void onPositionComplete(position)?.catch(() => {
@@ -791,6 +947,7 @@ export function LocalAudiobook({
         setStatus({ state: 'error', message });
       }
     } finally {
+      preparedPages.clear();
       if (playbackRef.current === playback) {
         playback.controller.abort();
         playbackRef.current = null;
@@ -822,32 +979,39 @@ export function LocalAudiobook({
     savePreference(ratePreference, String(nextRate));
   };
 
-  const resume = () => {
-    const playback = playbackRef.current;
-    if (!playback) return;
-    void playback.player.play().catch((error: unknown) => {
-      if (
-        playback.controller.signal.aborted ||
-        (error instanceof DOMException && error.name === 'NotAllowedError')
-      )
-        return;
-      stop();
-      const message = 'Nie udało się wznowić odtwarzania.';
-      setStatus({ state: 'error', message });
-    });
-  };
-
   const togglePlayback = () => {
     switch (status.state) {
       case 'loading':
         return;
-      case 'playing':
+      case 'playing': {
         setHoldBoostRate(null);
-        playbackRef.current?.player.pause();
+        desiredPlayingRef.current = false;
+        if (pendingSeekRef.current) pendingSeekRef.current.autoPlay = false;
+        const playback = playbackRef.current;
+        if (playback) {
+          playback.player.pause();
+          if (!liveClipRef.current) {
+            setStatus({
+              state: 'paused',
+              position: activePageRef.current?.position ?? status.position,
+            });
+          }
+        }
         return;
-      case 'paused':
-        resume();
+      }
+      case 'paused': {
+        desiredPlayingRef.current = true;
+        if (pendingSeekRef.current) pendingSeekRef.current.autoPlay = true;
+        if (liveClipRef.current) {
+          resume();
+        } else {
+          setStatus({
+            state: 'playing',
+            position: activePageRef.current?.position ?? status.position,
+          });
+        }
         return;
+      }
       default: {
         const position = getPosition();
         if (position === null) openPlayer();
