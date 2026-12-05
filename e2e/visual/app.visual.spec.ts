@@ -570,6 +570,10 @@ test.describe('Reader views', () => {
     });
 
     await expect(page.locator('article canvas.block').first()).toBeVisible();
+    const headerFirstUnreadButton = page
+      .locator('header')
+      .getByRole('button', { name: 'Idź do pierwszej nieprzeczytanej strony' });
+    await expect(headerFirstUnreadButton).toBeDisabled();
     await page.getByRole('button', { name: 'Strony PDF' }).click();
     const stepper = page.getByRole('region', {
       name: 'Szybka nawigacja po stronach',
@@ -615,6 +619,10 @@ test.describe('Reader views', () => {
     await expect(page.getByLabel('Bieżąca strona')).toHaveText('Strona 2 z 2');
     await firstPageButton.click();
     await expect(slider).toHaveValue('1');
+    await expect(headerFirstUnreadButton).toBeEnabled();
+    await headerFirstUnreadButton.click();
+    await expect(page.getByLabel('Bieżąca strona')).toHaveText('Strona 2 z 2');
+    await expect(headerFirstUnreadButton).toBeDisabled();
   });
 });
 
