@@ -20,4 +20,4 @@ supabase/.temp
 .mcp.json
 /.vercel/
 /skills-lock.json
-public/piper-runtime/
+public/audiobook-runtime/

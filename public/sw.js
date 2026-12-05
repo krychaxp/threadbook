@@ -6,7 +6,7 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((key) => key.startsWith('threadbook-') && key !== 'threadbook-piper-v1')
+        .filter((key) => key.startsWith('threadbook-') && key !== 'threadbook-wilga-v1')
         .map((key) => caches.delete(key))
     );
     await self.registration.unregister();

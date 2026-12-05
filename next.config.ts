@@ -16,17 +16,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: '/piper-runtime/v1/piper_phonemize.:extension(wasm|data)',
-        headers: [
-          {
-            key: 'Link',
-            value:
-              '</third-party/piper-runtime.txt>; rel="describedby", </third-party/GPL-3.0.txt>; rel="license"',
-          },
-        ],
-      },
-      {
-        source: '/piper-runtime/v1/ort-wasm-simd-threaded.wasm',
+        source: '/audiobook-runtime/v1/ort-wasm-simd-threaded.wasm',
         headers: [
           {
             key: 'Link',

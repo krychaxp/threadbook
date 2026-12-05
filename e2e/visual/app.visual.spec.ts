@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import { createServer, type ServerResponse } from 'node:http';
 import { expect, test } from '@playwright/test';
-import { PIPER_CACHE, piperAssets } from '../../src/lib/piperAssets';
+import { WILGA_CACHE, wilgaAssets } from '../../src/lib/wilgaAssets';
 import { VISUAL_BOOKS, prepareVisualPage, waitForStableUi } from './fixtures';
 
 test.describe('Library views', () => {
@@ -96,8 +96,8 @@ test.describe('Reader views', () => {
         for (const url of urls) await cache.put(url, new Response('fixture'));
       },
       {
-        name: PIPER_CACHE,
-        urls: Object.values(piperAssets(new URL(page.url()).origin)),
+        name: WILGA_CACHE,
+        urls: Object.values(wilgaAssets(new URL(page.url()).origin)),
       }
     );
     await page.reload({ waitUntil: 'networkidle' });
@@ -127,13 +127,16 @@ test.describe('Reader views', () => {
     await page.getByRole('button', { name: 'Słuchaj książki' }).click();
     const dialog = page.getByRole('dialog', { name: 'Słuchaj książki' });
     await expect(
-      dialog.getByRole('button', { name: 'Pobierz głos Darkman (ok. 94 MB)' })
+      dialog.getByRole('button', {
+        name: 'Pobierz lektora Wilga (ok. 41 MB)',
+      })
     ).toBeVisible();
+    await expect(dialog.getByRole('radio')).toHaveCount(7);
     await expect(
-      dialog.getByRole('radio', { name: 'Męski Darkman Model 63,2 MB' })
+      dialog.getByRole('radio', { name: 'Dorota Żeński · dojrzały' })
     ).toBeChecked();
     await expect(
-      dialog.getByRole('radio', { name: 'Żeński Gosia Model 63,2 MB' })
+      dialog.getByRole('radio', { name: 'Tomasz Męski · baryton' })
     ).toBeEnabled();
     await expect(
       dialog.getByRole('button', {
@@ -149,10 +152,9 @@ test.describe('Reader views', () => {
     page,
   }) => {
     if (!baseURL) throw new Error('Expected the visual server URL');
-    const darkman = piperAssets(baseURL, 'darkman');
-    const gosia = piperAssets(baseURL, 'gosia');
+    const wilga = wilgaAssets(baseURL);
     await page.addInitScript(
-      ({ cacheName, darkman }) => {
+      ({ cacheName, wilga }) => {
         const sampleRate = 8000;
         const audio = new Uint8Array(44 + sampleRate * 2 * 15);
         const header = new DataView(audio.buffer);
@@ -206,13 +208,8 @@ test.describe('Reader views', () => {
           ...args: [unknown, (Transferable[] | StructuredSerializeOptions)?]
         ) {
           const [message] = args;
-          if (
-            typeof message === 'object' &&
-            message &&
-            'type' in message &&
-            'voice' in message
-          ) {
-            if (message.type === 'speech') {
+          if (typeof message === 'object' && message && 'type' in message) {
+            if (message.type === 'speech' && 'voice' in message) {
               document.documentElement.dataset.testAudioVoice = String(
                 message.voice
               );
@@ -221,9 +218,9 @@ test.describe('Reader views', () => {
               );
               return;
             }
-            if (message.type === 'prepare' && message.voice === 'darkman') {
+            if (message.type === 'prepare') {
               void caches.open(cacheName).then(async (cache) => {
-                await cache.put(darkman.model, new Response('fixture'));
+                await cache.put(wilga.model, new Response('fixture'));
                 this.dispatchEvent(
                   new MessageEvent('message', { data: { ready: true } })
                 );
@@ -234,7 +231,7 @@ test.describe('Reader views', () => {
           Reflect.apply(postMessage, this, args);
         };
       },
-      { cacheName: PIPER_CACHE, darkman }
+      { cacheName: WILGA_CACHE, wilga }
     );
     await prepareVisualPage(page, {
       populated: true,
@@ -248,8 +245,8 @@ test.describe('Reader views', () => {
         for (const url of urls) await cache.put(url, new Response('fixture'));
       },
       {
-        name: PIPER_CACHE,
-        urls: Object.values(piperAssets(new URL(page.url()).origin)),
+        name: WILGA_CACHE,
+        urls: Object.values(wilgaAssets(new URL(page.url()).origin)),
       }
     );
     await page.reload({ waitUntil: 'networkidle' });
@@ -367,46 +364,53 @@ test.describe('Reader views', () => {
     await expect(secondPage).toHaveAttribute('data-is-read', 'true');
     await expect(secondPage).toBeInViewport({ ratio: 0.9 });
 
-    await page.evaluate(
-      async ({ cacheName, darkman, gosia }) => {
-        const cache = await caches.open(cacheName);
-        await cache.delete(darkman.model);
-        await cache.put(gosia.model, new Response('fixture'));
-        await cache.put(gosia.voice, new Response('{}'));
-      },
-      { cacheName: PIPER_CACHE, darkman, gosia }
-    );
-    await page.reload({ waitUntil: 'networkidle' });
-
     const openAudiobook = controls.getByRole('button', {
       name: 'Słuchaj książki',
     });
-    const femaleVoice = dialog.getByRole('radio', {
-      name: 'Żeński Gosia · Pobrany',
+    const tomaszVoice = dialog.getByRole('radio', {
+      name: 'Tomasz Męski · baryton',
     });
-    const maleVoice = dialog.getByRole('radio', { name: 'Męski Darkman' });
+    const dorotaVoice = dialog.getByRole('radio', {
+      name: 'Dorota Żeński · dojrzały',
+    });
     await openAudiobook.click();
-    await femaleVoice.check();
+    await expect(dorotaVoice).toBeChecked();
+    await tomaszVoice.check();
     await dialog.getByRole('button', { name: 'Przeczytaj tę stronę' }).click();
     await expect(pause).toBeEnabled();
-    await expect(html).toHaveAttribute('data-test-audio-voice', 'gosia');
+    await expect(html).toHaveAttribute('data-test-audio-voice', 'tomasz');
     await pause.click();
     await expect(resume).toBeEnabled();
     await openAudiobook.click();
-    await dialog.getByText('Męski', { exact: true }).click();
-    await expect(maleVoice).toBeChecked();
+    await dialog.getByText('Dorota', { exact: true }).click();
+    await expect(dorotaVoice).toBeChecked();
+    await expect(stop).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Zamknij odtwarzacz' }).click();
+
+    await page.evaluate(
+      async ({ cacheName, wilga }) => {
+        const cache = await caches.open(cacheName);
+        await cache.delete(wilga.model);
+      },
+      { cacheName: WILGA_CACHE, wilga }
+    );
+    await page.reload({ waitUntil: 'networkidle' });
+
+    await openAudiobook.click();
+    await expect(dorotaVoice).toBeChecked();
     await dialog
-      .getByRole('button', { name: 'Pobierz głos Darkman (ok. 63 MB)' })
+      .getByRole('button', { name: 'Pobierz lektora Wilga (ok. 24 MB)' })
       .click();
     await expect(
-      dialog.getByRole('radio', { name: 'Męski Darkman · Pobrany' })
-    ).toBeChecked();
-    await expect(femaleVoice).toBeEnabled();
+      dialog.getByRole('button', {
+        name: 'Słuchaj całej książki (od początku)',
+      })
+    ).toBeEnabled();
     await dialog.getByRole('button', { name: 'Zamknij odtwarzacz' }).click();
     await expect(stop).toBeDisabled();
     await start.click();
     await expect(pause).toBeEnabled();
-    await expect(html).toHaveAttribute('data-test-audio-voice', 'darkman');
+    await expect(html).toHaveAttribute('data-test-audio-voice', 'dorota');
     await stop.click();
   });
 
@@ -420,19 +424,19 @@ test.describe('Reader views', () => {
     });
 
     const origin = new URL(page.url()).origin;
-    const { model, voice } = piperAssets(origin, 'gosia');
+    const assets = wilgaAssets(origin);
     await page.evaluate(
       async ({ name, urls }) => {
         const cache = await caches.open(name);
         for (const url of urls) await cache.put(url, new Response('{}'));
       },
       {
-        name: PIPER_CACHE,
-        urls: [...Object.values(piperAssets(origin)), voice],
+        name: WILGA_CACHE,
+        urls: [assets.config, assets.frontend, assets.runtime],
       }
     );
 
-    const chunk = Buffer.alloc(2_000_000);
+    const chunk = Buffer.alloc(750_000);
     let transfer: ServerResponse | undefined;
     const server = createServer((_, response) => {
       transfer = response;
@@ -445,12 +449,12 @@ test.describe('Reader views', () => {
       const address = server.address();
       if (!address || typeof address === 'string')
         throw new Error('Expected an HTTP port');
-      await page.route(model, (route) =>
+      await page.route(assets.model, (route) =>
         route.fulfill({
           status: 302,
           headers: {
             'Access-Control-Allow-Origin': '*',
-            location: `http://127.0.0.1:${address.port}/voice`,
+            location: `http://127.0.0.1:${address.port}/model`,
           },
         })
       );
@@ -461,17 +465,17 @@ test.describe('Reader views', () => {
       await playerButton.click();
       const dialog = page.getByRole('dialog', { name: 'Słuchaj książki' });
       await expect(
-        dialog.getByRole('radio', {
-          name: 'Męski Darkman · Pobrany Model 63,2 MB',
-        })
+        dialog.getByRole('radio', { name: 'Dorota Żeński · dojrzały' })
       ).toBeChecked();
-      await dialog.getByRole('radio', { name: 'Żeński Gosia' }).check();
+      await dialog
+        .getByRole('radio', { name: 'Tomasz Męski · baryton' })
+        .check();
       const download = dialog.getByRole('button', {
-        name: 'Pobierz głos Gosia (ok. 63 MB)',
+        name: 'Pobierz lektora Wilga (ok. 24 MB)',
       });
       await download.click();
       const progress = dialog.getByRole('progressbar', {
-        name: 'Pobieranie lektora Piper',
+        name: 'Pobieranie lektora Wilga',
       });
       await expect(progress).toHaveJSProperty('value', chunk.length);
       await expect(dialog.getByText('3%', { exact: true })).toBeVisible();
@@ -483,7 +487,7 @@ test.describe('Reader views', () => {
       transfer?.write(chunk);
       await expect(playerButton).toContainText('6%');
       await expect(playerButton).toHaveAccessibleDescription(
-        'Pobieranie lektora Piper… 6%'
+        'Pobieranie lektora Wilga… 6%'
       );
       await expect(playerButton).toHaveScreenshot(
         'local-audiobook-download-progress.png'
@@ -500,16 +504,9 @@ test.describe('Reader views', () => {
       await page.reload({ waitUntil: 'networkidle' });
       await playerButton.click();
       await expect(
-        dialog.getByRole('radio', { name: 'Żeński Gosia' })
+        dialog.getByRole('radio', { name: 'Tomasz Męski · baryton' })
       ).toBeChecked();
-      await dialog
-        .getByRole('radio', { name: 'Męski Darkman · Pobrany' })
-        .check();
-      await expect(
-        dialog.getByRole('button', {
-          name: 'Słuchaj całej książki (od początku)',
-        })
-      ).toBeEnabled();
+      await expect(download).toBeEnabled();
     } finally {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -1,5 +1,22 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { audiobookChunks, bufferAudiobook } from '../lib/localAudiobook';
+import {
+  DEFAULT_WILGA_VOICE,
+  isWilgaVoice,
+  WILGA_ASSET_BYTES,
+  WILGA_CACHE,
+  wilgaAssets,
+  wilgaDownloadBytes,
+} from '../lib/wilgaAssets';
+import {
+  concatAudio,
+  encodeWav,
+  ensureTerminalPunctuation,
+  limitAudioPeak,
+  splitOversizedUtterance,
+} from '../lib/wilgaSynthesis';
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('local audiobook', () => {
   it('buffers three clips ahead in order and stops prefetching after cancellation', async () => {
@@ -15,6 +32,7 @@ describe('local audiobook', () => {
     await expect(clips.next()).rejects.toMatchObject({ name: 'AbortError' });
     expect(read).toHaveBeenCalledTimes(5);
   });
+
   it('keeps book order and skips pages without text', async () => {
     const sections = [
       'Pomijamy.',
@@ -44,6 +62,22 @@ describe('local audiobook', () => {
       )
     ).toEqual(['To pierw-\nsze zdanie.', 'Drugie.', 'Koniec książki.']);
     expect(readText.mock.calls).toEqual([[2], [3], [4]]);
+  });
+
+  it('keeps Polish abbreviations inside one chunk with exact source offsets', async () => {
+    const text =
+      'W 1924 roku, ok. godz. 14:30, dr Kowalski przyszedł. Drugie zdanie.';
+    const chunks = await Array.fromAsync(
+      audiobookChunks(1, 1, () => text, new AbortController().signal)
+    );
+    expect(chunks.map((chunk) => chunk.text)).toEqual([
+      'W 1924 roku, ok. godz. 14:30, dr Kowalski przyszedł.',
+      'Drugie zdanie.',
+    ]);
+    expect(chunks.map(({ start, end }) => text.slice(start, end))).toEqual([
+      'W 1924 roku, ok. godz. 14:30, dr Kowalski przyszedł.',
+      'Drugie zdanie.',
+    ]);
   });
 
   it('splits long text without dropping words or punctuation', async () => {
@@ -88,5 +122,74 @@ describe('local audiobook', () => {
     controller.abort();
     await expect(chunks.next()).rejects.toMatchObject({ name: 'AbortError' });
     expect(readText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Wilga assets and synthesis helpers', () => {
+  it('validates known Wilga voices and computes remaining download bytes', async () => {
+    expect(isWilgaVoice(DEFAULT_WILGA_VOICE)).toBe(true);
+    expect(isWilgaVoice('tomasz')).toBe(true);
+    expect(isWilgaVoice('darkman')).toBe(false);
+    expect(isWilgaVoice(null)).toBe(false);
+
+    const origin = 'https://threadbook.example';
+    const assets = wilgaAssets(origin);
+    const cachedUrls = new Set<string>([
+      assets.config,
+      assets.frontend,
+      assets.runtime,
+    ]);
+    const match = vi.fn(async (url: string, options?: { cacheName?: string }) =>
+      options?.cacheName === WILGA_CACHE && cachedUrls.has(url)
+        ? new Response('ok')
+        : undefined
+    );
+    vi.stubGlobal('caches', { match });
+
+    await expect(wilgaDownloadBytes(origin)).resolves.toBe(
+      WILGA_ASSET_BYTES.model
+    );
+    cachedUrls.add(assets.model);
+    await expect(wilgaDownloadBytes(origin)).resolves.toBe(0);
+  });
+
+  it('adds terminal punctuation only when missing and splits oversized utterances', () => {
+    expect(ensureTerminalPunctuation('Rozdział 1')).toBe('Rozdział 1.');
+    expect(ensureTerminalPunctuation('Czy to działa?')).toBe('Czy to działa?');
+    expect(ensureTerminalPunctuation('„Cytat.”')).toBe('„Cytat.”');
+
+    expect(splitOversizedUtterance('Pierwsze zdanie. Drugie zdanie.')).toEqual([
+      'Pierwsze zdanie.',
+      'Drugie zdanie.',
+    ]);
+    expect(splitOversizedUtterance('Pierwsza część, druga część')).toEqual([
+      'Pierwsza część,',
+      'druga część',
+    ]);
+    expect(splitOversizedUtterance('jeden dwa trzy cztery')).toEqual([
+      'jeden dwa',
+      'trzy cztery',
+    ]);
+    expect(splitOversizedUtterance('pojedynczeslowo')).toEqual([]);
+  });
+
+  it('limits audio peak, concatenates waves with silence gaps, and encodes 24 kHz WAV', async () => {
+    const combined = concatAudio(
+      [new Float32Array([0.5, -2.0]), new Float32Array([1.0])],
+      2
+    );
+    expect(combined.length).toBe(5);
+    expect(combined[2]).toBe(0);
+    expect(combined[3]).toBe(0);
+
+    const limited = limitAudioPeak(combined, 0.99);
+    expect(Math.max(...Array.from(limited, Math.abs))).toBeCloseTo(0.99, 5);
+
+    const wav = encodeWav(limited, 24_000);
+    expect(wav.type).toBe('audio/wav');
+    const view = new DataView(await wav.arrayBuffer());
+    expect(view.getUint32(0)).toBe(0x52494646); // RIFF
+    expect(view.getUint32(24, true)).toBe(24_000);
+    expect(view.getUint32(40, true)).toBe(limited.length * 2);
   });
 });
