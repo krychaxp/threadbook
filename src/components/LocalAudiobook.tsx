@@ -429,7 +429,12 @@ export function LocalAudiobook({
 
     const onEnd = (event: PointerEvent) => {
       if (press && event.pointerId !== press.pointerId) return;
+      const wasBoosted = boosted;
       releaseBoost(true);
+      if (wasBoosted && event.type === 'pointerup') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
     };
 
     const onInterrupt = () => releaseBoost(true);

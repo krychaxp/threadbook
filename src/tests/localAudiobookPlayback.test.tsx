@@ -765,4 +765,94 @@ describe('LocalAudiobook seek, pause, and cross-page prefetch reliability', () =
       container.querySelector<HTMLButtonElement>('button[aria-label="Pauza"]')
     ).not.toBeNull();
   });
+
+  it('consumes pointerup after a hold-to-2x speed boost so double-tap read handlers do not fire', async () => {
+    vi.useFakeTimers();
+    const onPagePointerUp = vi.fn();
+
+    try {
+      await act(async () => {
+        root.render(
+          <div>
+            <div data-reader-page onPointerUp={onPagePointerUp}>
+              Treść strony
+            </div>
+            <LocalAudiobook
+              title="Testowa książka"
+              unit="Strona"
+              total={1}
+              getPosition={() => 1}
+              readText={() => 'Pierwsze zdanie na stronie.'}
+              onHighlight={() => {}}
+              onPositionComplete={() => undefined}
+            />
+          </div>
+        );
+      });
+      await flushMicrotasks();
+
+      await act(async () => {
+        container
+          .querySelector<HTMLButtonElement>(
+            'button[aria-label="Przeczytaj tę stronę"]'
+          )!
+          .click();
+      });
+      await flushMicrotasks();
+
+      await act(async () => {
+        latestWorker.resolveRequest(latestWorker.requests[0]?.id, 'chunk-0');
+      });
+      await flushMicrotasks();
+
+      const page = container.querySelector<HTMLElement>('[data-reader-page]')!;
+      vi.spyOn(page, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        right: 400,
+        width: 400,
+        top: 0,
+        bottom: 600,
+        height: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      // Hold in right-side boost zone past HOLD_BOOST_DELAY_MS (250ms).
+      await act(async () => {
+        page.dispatchEvent(
+          Object.assign(new Event('pointerdown', { bubbles: true }), {
+            isPrimary: true,
+            pointerId: 7,
+            pointerType: 'touch',
+            clientX: 350,
+            clientY: 200,
+            button: 0,
+          })
+        );
+        vi.advanceTimersByTime(260);
+      });
+      expect(latestAudio.playbackRate).toBe(2);
+
+      // Releasing the hold must consume pointerup before it reaches the page handler.
+      await act(async () => {
+        page.dispatchEvent(
+          Object.assign(
+            new Event('pointerup', { bubbles: true, cancelable: true }),
+            {
+              isPrimary: true,
+              pointerId: 7,
+              pointerType: 'touch',
+              clientX: 350,
+              clientY: 200,
+            }
+          )
+        );
+      });
+      expect(latestAudio.playbackRate).toBe(1);
+      expect(onPagePointerUp).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
