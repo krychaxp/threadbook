@@ -79,6 +79,15 @@ function splitAudiobookText(text: string) {
   );
 }
 
+export function splitPositionChunks(
+  text: string,
+  position: number
+): AudiobookChunk[] {
+  return splitAudiobookText(text)
+    .filter((chunk) => /[\p{L}\p{N}]/u.test(chunk.text))
+    .map((chunk) => ({ ...chunk, position }));
+}
+
 export async function* audiobookChunks(
   first: number,
   last: number,
@@ -88,14 +97,11 @@ export async function* audiobookChunks(
   for (let position = first; position <= last; position++) {
     signal.throwIfAborted();
     const text = await readText(position);
-    const chunks = splitAudiobookText(text).filter((chunk) =>
-      /[\p{L}\p{N}]/u.test(chunk.text)
-    );
+    const chunks = splitPositionChunks(text, position);
     for (const [index, chunk] of chunks.entries()) {
       signal.throwIfAborted();
       yield {
         ...chunk,
-        position,
         isLastInPosition: index === chunks.length - 1,
       };
     }
@@ -137,12 +143,15 @@ export async function* bufferAudiobook<T>(
   }
 }
 
+let nextWorkerRequestId = 1;
+
 export function requestAudiobook(
   worker: Worker,
   request: AudiobookWorkerRequest,
   signal: AbortSignal,
   onProgress?: (progress: AudiobookProgress) => void
 ) {
+  const requestId = request.id ?? nextWorkerRequestId++;
   return new Promise<Exclude<AudiobookWorkerResult, { error: string }>>(
     (resolve, reject) => {
       signal.throwIfAborted();
@@ -171,13 +180,16 @@ export function requestAudiobook(
             onProgress?.(event.data.progress);
             return;
           }
+          if (event.data.id !== undefined && event.data.id !== requestId) {
+            return;
+          }
           listeners.abort();
           if ('error' in event.data) reject(new Error(event.data.error));
           else resolve(event.data);
         },
         { signal: listeners.signal }
       );
-      worker.postMessage(request);
+      worker.postMessage({ ...request, id: requestId });
     }
   );
 }

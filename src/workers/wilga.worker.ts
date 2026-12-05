@@ -270,6 +270,7 @@ async function synthesize(text: string, voice: WilgaVoice) {
 self.addEventListener(
   'message',
   async (event: MessageEvent<AudiobookWorkerRequest>) => {
+    const requestId = event.data.id;
     try {
       if (event.data.type === 'prepare') {
         await getEngine((progress) => {
@@ -278,8 +279,9 @@ self.addEventListener(
         const ready = (await wilgaDownloadBytes(self.location.origin)) === 0;
         self.postMessage(
           ready
-            ? { ready: true }
+            ? ({ id: requestId, ready: true } satisfies AudiobookWorkerResult)
             : ({
+                id: requestId,
                 error:
                   'Nie udało się zapisać modelu. Sprawdź, czy przeglądarka ma wolne miejsce i zezwala na zapis danych.',
               } satisfies AudiobookWorkerResult)
@@ -287,10 +289,14 @@ self.addEventListener(
         return;
       }
       const audio = await synthesize(event.data.text, event.data.voice);
-      self.postMessage({ audio } satisfies AudiobookWorkerResult);
+      self.postMessage({
+        id: requestId,
+        audio,
+      } satisfies AudiobookWorkerResult);
     } catch (error) {
       console.error('Wilga request failed', error);
       self.postMessage({
+        id: requestId,
         error:
           'Nie udało się uruchomić lokalnego lektora. Sprawdź połączenie z internetem i spróbuj ponownie.',
       } satisfies AudiobookWorkerResult);
