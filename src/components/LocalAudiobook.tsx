@@ -1135,7 +1135,7 @@ export function LocalAudiobook({
             title="Tempo czytania"
             value={rate}
             onChange={(event) => changeRate(Number(event.target.value))}
-            className="h-11 w-15 rounded-full border-l border-zinc-200 bg-transparent pl-1.5 text-xs font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-zinc-700"
+            className="h-11 w-12 cursor-pointer appearance-none rounded-full border-l border-zinc-200 bg-transparent px-1.5 text-center text-xs font-semibold tabular-nums [text-align-last:center] hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-zinc-700 dark:hover:bg-zinc-800"
           >
             {rates.map((speed) => (
               <option
