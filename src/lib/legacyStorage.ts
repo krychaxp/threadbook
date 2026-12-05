@@ -1,4 +1,4 @@
-import { PIPER_CACHE } from './piperAssets';
+import { WILGA_CACHE } from './wilgaAssets';
 import { getSupabaseConfig } from './supabase/config';
 let cleanup: Promise<void> | undefined;
 
@@ -34,7 +34,7 @@ export function purgeLegacyStorage(): Promise<void> {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => key.startsWith('threadbook-') && key !== PIPER_CACHE)
+          .filter((key) => key.startsWith('threadbook-') && key !== WILGA_CACHE)
           .map((key) => caches.delete(key))
       );
     }

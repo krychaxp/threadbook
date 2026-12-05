@@ -1,9 +1,9 @@
 import type {
-  PiperMessage,
-  PiperProgress,
-  PiperRequest,
-  PiperResult,
-} from './piperAssets';
+  AudiobookProgress,
+  AudiobookWorkerMessage,
+  AudiobookWorkerRequest,
+  AudiobookWorkerResult,
+} from './wilgaAssets';
 
 const MAX_CHUNK_LENGTH = 320;
 const speechParts = new RegExp(
@@ -14,6 +14,16 @@ const sentences =
   typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter('pl', { granularity: 'sentence' })
     : undefined;
+const POLISH_ABBREVIATION_END =
+  /(?<![\p{L}\p{N}_])(?:np|itd|itp|tzn|tj|dr|prof|mgr|inż|ul|al|św|ks|gen|płk|nr|godz|tel|ok|wg|zob|por|jw|ww|pt|tys|mln|mld|zł|gr|ur|zm|ang|łac)\.$/iu;
+const POLISH_INITIAL_END = /(?<![\p{L}\p{N}_])[A-ZĄĆĘŁŃÓŚŹŻ]\.$/u;
+
+function endsWithAbbreviation(segment: string): boolean {
+  const trimmed = segment.trimEnd();
+  return (
+    POLISH_ABBREVIATION_END.test(trimmed) || POLISH_INITIAL_END.test(trimmed)
+  );
+}
 
 export interface AudiobookTextRange {
   start: number;
@@ -45,10 +55,22 @@ function splitAudiobookText(text: string) {
   }
   appendText(text.length);
 
-  const segments = sentences
-    ? sentences.segment(normalized)
+  const rawSegments = sentences
+    ? Array.from(sentences.segment(normalized), ({ segment, index }) => ({
+        segment,
+        index,
+      }))
     : [{ segment: normalized, index: 0 }];
-  return Array.from(segments).flatMap(({ segment, index }) =>
+  const mergedSegments: Array<{ segment: string; index: number }> = [];
+  for (const current of rawSegments) {
+    const previous = mergedSegments[mergedSegments.length - 1];
+    if (previous && endsWithAbbreviation(previous.segment)) {
+      previous.segment += current.segment;
+    } else {
+      mergedSegments.push({ ...current });
+    }
+  }
+  return mergedSegments.flatMap(({ segment, index }) =>
     Array.from(segment.trimEnd().matchAll(speechParts), (part) => ({
       text: part[0],
       start: offsets[index + part.index],
@@ -80,8 +102,8 @@ export async function* audiobookChunks(
   }
 }
 
-export function createPiperWorker() {
-  return new Worker(new URL('../workers/piper.worker.ts', import.meta.url), {
+export function createAudiobookWorker() {
+  return new Worker(new URL('../workers/wilga.worker.ts', import.meta.url), {
     type: 'module',
   });
 }
@@ -94,7 +116,7 @@ export async function* bufferAudiobook<T>(
   let pending = readClip();
   const queue = [pending];
   const prefetch = () => {
-    // Piper handles one request at a time. Keep future clips queued in order.
+    // The TTS worker handles one request at a time. Keep future clips queued in order.
     pending = pending.then((previous) => {
       signal.throwIfAborted();
       return previous === null ? null : readClip();
@@ -115,13 +137,13 @@ export async function* bufferAudiobook<T>(
   }
 }
 
-export function requestPiper(
+export function requestAudiobook(
   worker: Worker,
-  request: PiperRequest,
+  request: AudiobookWorkerRequest,
   signal: AbortSignal,
-  onProgress?: (progress: PiperProgress) => void
+  onProgress?: (progress: AudiobookProgress) => void
 ) {
-  return new Promise<Exclude<PiperResult, { error: string }>>(
+  return new Promise<Exclude<AudiobookWorkerResult, { error: string }>>(
     (resolve, reject) => {
       signal.throwIfAborted();
       const listeners = new AbortController();
@@ -144,7 +166,7 @@ export function requestPiper(
       );
       worker.addEventListener(
         'message',
-        (event: MessageEvent<PiperMessage>) => {
+        (event: MessageEvent<AudiobookWorkerMessage>) => {
           if ('progress' in event.data) {
             onProgress?.(event.data.progress);
             return;

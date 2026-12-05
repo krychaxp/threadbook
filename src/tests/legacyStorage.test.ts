@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PIPER_CACHE } from '../lib/piperAssets';
+import { WILGA_CACHE } from '../lib/wilgaAssets';
 
 vi.mock('../lib/supabase/config', () => ({
   getSupabaseConfig: () => ({ url: 'https://project.supabase.co' }),
@@ -27,7 +27,12 @@ describe('retiring legacy caches', () => {
     const unregisterPush = vi.fn().mockResolvedValue(true);
     vi.stubGlobal('indexedDB', { deleteDatabase });
     vi.stubGlobal('caches', {
-      keys: async () => ['threadbook-pwa-v1', PIPER_CACHE, 'other-app'],
+      keys: async () => [
+        'threadbook-pwa-v1',
+        'threadbook-piper-v1',
+        WILGA_CACHE,
+        'other-app',
+      ],
       delete: removeCache,
     });
     Object.defineProperty(navigator, 'serviceWorker', {
@@ -52,7 +57,9 @@ describe('retiring legacy caches', () => {
     const { purgeLegacyStorage } = await import('../lib/legacyStorage');
     await Promise.all([purgeLegacyStorage(), purgeLegacyStorage()]);
     expect(deleteDatabase).not.toHaveBeenCalled();
-    expect(removeCache).toHaveBeenCalledExactlyOnceWith('threadbook-pwa-v1');
+    expect(removeCache).toHaveBeenCalledTimes(2);
+    expect(removeCache).toHaveBeenCalledWith('threadbook-pwa-v1');
+    expect(removeCache).toHaveBeenCalledWith('threadbook-piper-v1');
     expect(unregisterLegacy).toHaveBeenCalledOnce();
     expect(unregisterPush).not.toHaveBeenCalled();
     expect(localStorage.getItem('other-app')).toBe('keep');

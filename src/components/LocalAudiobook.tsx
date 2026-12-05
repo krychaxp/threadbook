@@ -5,16 +5,18 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   audiobookChunks,
   bufferAudiobook,
-  createPiperWorker,
-  requestPiper,
+  createAudiobookWorker,
+  requestAudiobook,
   type AudiobookChunk,
 } from '../lib/localAudiobook';
 import {
-  piperDownloadBytes,
-  PIPER_VOICES,
-  type PiperProgress,
-  type PiperVoice,
-} from '../lib/piperAssets';
+  DEFAULT_WILGA_VOICE,
+  isWilgaVoice,
+  WILGA_VOICES,
+  wilgaDownloadBytes,
+  type AudiobookProgress,
+  type WilgaVoice,
+} from '../lib/wilgaAssets';
 import { Modal } from './Modal';
 import { Toast } from './Toast';
 
@@ -30,7 +32,7 @@ type Status =
   | { state: 'error'; message: string };
 
 type Download =
-  | PiperProgress
+  | AudiobookProgress
   | { state: 'idle' }
   | { state: 'error'; message: string };
 
@@ -48,22 +50,13 @@ const optionClass =
   'min-h-11 rounded-xl border border-zinc-200 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
 const playbackButtonClass =
   'flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 dark:hover:bg-zinc-800';
-const voiceIds = Object.keys(PIPER_VOICES) as PiperVoice[];
-const modelSizeFormat = new Intl.NumberFormat('pl-PL', {
-  maximumFractionDigits: 1,
-});
+const voiceIds = Object.keys(WILGA_VOICES) as WilgaVoice[];
 const rates = [0.75, 1, 1.25, 1.5, 2, 3];
 const voicePreference = 'threadbook:audiobook-voice:v1';
 const ratePreference = 'threadbook:audiobook-rate:v1';
 
-async function readDownloadSizes() {
-  const origin = window.location.origin;
-  const sizes = await Promise.all(
-    voiceIds.map(
-      async (voice) => [voice, await piperDownloadBytes(origin, voice)] as const
-    )
-  );
-  return Object.fromEntries(sizes) as Record<PiperVoice, number>;
+function readDownloadSize() {
+  return wilgaDownloadBytes(window.location.origin);
 }
 
 function savePreference(key: string, value: string) {
@@ -136,29 +129,25 @@ export function LocalAudiobook({
   const playbackRef = useRef<Playback | null>(null);
   const playButtonRef = useRef<HTMLButtonElement>(null);
 
-  const [voice, setVoice] = useState<PiperVoice>('darkman');
-  const [downloadSizes, setDownloadSizes] = useState<Record<
-    PiperVoice,
-    number
-  > | null>(null);
+  const [voice, setVoice] = useState<WilgaVoice>(DEFAULT_WILGA_VOICE);
+  const [downloadSize, setDownloadSize] = useState<number | null>(null);
   const [rate, setRate] = useState(1);
   const [download, setDownload] = useState<Download>({ state: 'idle' });
   const downloadRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    void readDownloadSizes().then((sizes) => {
+    void readDownloadSize().then((size) => {
       if (!mounted) return;
       try {
         const storedVoice = localStorage.getItem(voicePreference);
-        if (storedVoice === 'darkman' || storedVoice === 'gosia')
-          setVoice(storedVoice);
+        if (isWilgaVoice(storedVoice)) setVoice(storedVoice);
         const storedRate = Number(localStorage.getItem(ratePreference));
         if (rates.includes(storedRate)) setRate(storedRate);
       } catch {
         // Use the default voice and rate when storage is unavailable.
       }
-      setDownloadSizes((current) => current ?? sizes);
+      setDownloadSize((current) => current ?? size);
     });
     return () => {
       mounted = false;
@@ -171,28 +160,28 @@ export function LocalAudiobook({
     setSelectedPosition(getPosition());
     setOpen(true);
     if (downloadRef.current) return;
-    void readDownloadSizes().then((sizes) => {
-      if (!downloadRef.current) setDownloadSizes(sizes);
+    void readDownloadSize().then((size) => {
+      if (!downloadRef.current) setDownloadSize(size);
     });
   };
 
-  const downloadPiper = async () => {
+  const downloadWilga = async () => {
     if (downloadRef.current) return;
     const controller = new AbortController();
     downloadRef.current = controller;
     setDownload({ state: 'loading', loadedBytes: 0 });
     let worker: Worker | undefined;
     try {
-      worker = createPiperWorker();
-      await requestPiper(
+      worker = createAudiobookWorker();
+      await requestAudiobook(
         worker,
-        { type: 'prepare', voice },
+        { type: 'prepare' },
         controller.signal,
         setDownload
       );
-      const sizes = await readDownloadSizes();
+      const size = await readDownloadSize();
       controller.signal.throwIfAborted();
-      setDownloadSizes(sizes);
+      setDownloadSize(size);
       setDownload({ state: 'idle' });
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -213,8 +202,8 @@ export function LocalAudiobook({
   const cancelDownload = () => {
     downloadRef.current?.abort();
     setDownload({ state: 'idle' });
-    void readDownloadSizes().then((sizes) => {
-      if (!downloadRef.current) setDownloadSizes(sizes);
+    void readDownloadSize().then((size) => {
+      if (!downloadRef.current) setDownloadSize(size);
     });
   };
 
@@ -257,7 +246,7 @@ export function LocalAudiobook({
             : 'Brak tekstu do odczytania.'
         );
       }
-      const worker = createPiperWorker();
+      const worker = createAudiobookWorker();
       signal.addEventListener(
         'abort',
         () => {
@@ -272,7 +261,7 @@ export function LocalAudiobook({
         chunk: Awaited<ReturnType<typeof chunks.next>>
       ) => {
         if (chunk.done) return null;
-        const result = await requestPiper(
+        const result = await requestAudiobook(
           worker,
           { type: 'speech', voice, text: chunk.value.text },
           signal
@@ -301,13 +290,13 @@ export function LocalAudiobook({
       setStatus({ state: 'done' });
     } catch (error) {
       if (!signal.aborted) {
-        const sizes = await readDownloadSizes();
+        const size = await readDownloadSize();
         if (signal.aborted) return;
         const message =
           error instanceof Error
             ? error.message
             : 'Nie udało się uruchomić lektora.';
-        setDownloadSizes(sizes);
+        setDownloadSize(size);
         setStatus({ state: 'error', message });
       }
     } finally {
@@ -363,9 +352,8 @@ export function LocalAudiobook({
     status.state === 'loading' ||
     status.state === 'playing' ||
     status.state === 'paused';
-  const downloadSize = downloadSizes?.[voice];
-  const piperReady = downloadSize === 0;
-  const showPlaybackControls = active || (piperReady && total > 0);
+  const wilgaReady = downloadSize === 0;
+  const showPlaybackControls = active || (wilgaReady && total > 0);
   const playbackLabel =
     status.state === 'loading'
       ? 'Przygotowywanie odsłuchu…'
@@ -393,8 +381,8 @@ export function LocalAudiobook({
   const showDownloadProgress = downloading && !open;
   const downloadStatus =
     download.state === 'preparing'
-      ? 'Przygotowywanie lektora Piper…'
-      : 'Pobieranie lektora Piper…';
+      ? 'Przygotowywanie lektora Wilga…'
+      : 'Pobieranie lektora Wilga…';
   const progressMax = downloadSize || 1;
   const downloadedBytes =
     download.state === 'loading'
@@ -529,13 +517,18 @@ export function LocalAudiobook({
               >
                 <legend className="mb-2 text-sm font-semibold">
                   Głos lektora
+                  {wilgaReady && (
+                    <span className="ml-1.5 text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                      · Pobrany
+                    </span>
+                  )}
                 </legend>
                 {voiceIds.map((voiceId) => (
                   <label
                     key={voiceId}
                     htmlFor={`${id}-voice-${voiceId}`}
                     aria-labelledby={`${id}-${voiceId}-label`}
-                    className="flex min-h-12 items-center gap-2 rounded-xl border border-zinc-200 px-2.5 py-2 text-sm has-checked:border-blue-600 has-checked:bg-blue-50 dark:border-zinc-700 dark:has-checked:border-blue-400 dark:has-checked:bg-blue-950/50"
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 px-2.5 py-2 text-sm has-checked:border-blue-600 has-checked:bg-blue-50 dark:border-zinc-700 dark:has-checked:border-blue-400 dark:has-checked:bg-blue-950/50"
                   >
                     <input
                       id={`${id}-voice-${voiceId}`}
@@ -556,18 +549,10 @@ export function LocalAudiobook({
                     />
                     <span id={`${id}-${voiceId}-label`} className="min-w-0">
                       <span className="block font-semibold">
-                        {PIPER_VOICES[voiceId].label}
+                        {WILGA_VOICES[voiceId].name}
                       </span>
                       <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                        {PIPER_VOICES[voiceId].name}
-                        {downloadSizes?.[voiceId] === 0 && ' · Pobrany'}
-                      </span>
-                      <span className="block text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
-                        Model{' '}
-                        {modelSizeFormat.format(
-                          PIPER_VOICES[voiceId].modelBytes / 1_000_000
-                        )}{' '}
-                        MB
+                        {WILGA_VOICES[voiceId].label}
                       </span>
                     </span>
                   </label>
@@ -584,7 +569,7 @@ export function LocalAudiobook({
               {status.state === 'done' && (
                 <output className="block text-sm">Odsłuch zakończony.</output>
               )}
-              {piperReady ? (
+              {wilgaReady ? (
                 <>
                   <button
                     type="button"
@@ -628,7 +613,7 @@ export function LocalAudiobook({
                     </span>
                   </div>
                   <progress
-                    aria-label="Pobieranie lektora Piper"
+                    aria-label="Pobieranie lektora Wilga"
                     className="w-full accent-blue-600"
                     max={progressMax}
                     value={downloadedBytes}
@@ -641,7 +626,7 @@ export function LocalAudiobook({
                     Anuluj pobieranie
                   </button>
                 </>
-              ) : downloadSize === undefined ? (
+              ) : downloadSize === null ? (
                 <output className="block text-sm">
                   Sprawdzanie plików lektora…
                 </output>
@@ -658,9 +643,9 @@ export function LocalAudiobook({
                   <button
                     type="button"
                     className={optionClass}
-                    onClick={() => void downloadPiper()}
+                    onClick={() => void downloadWilga()}
                   >
-                    Pobierz głos {PIPER_VOICES[voice].name} (ok.{' '}
+                    Pobierz lektora Wilga (ok.{' '}
                     {Math.max(1, Math.round(downloadSize / 1_000_000))} MB)
                   </button>
                 </>

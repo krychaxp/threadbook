@@ -1,0 +1,28 @@
+ThreadBook offline audiobook assets
+
+ONNX Runtime Web
+Copyright Microsoft Corporation. Licensed under the MIT License:
+/third-party/ONNX-Runtime-LICENSE.txt
+https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt
+
+Wilga (Polish TTS model, config, and WebAssembly text front end)
+Downloaded directly by the browser from:
+https://huggingface.co/lion-ai/wilga/tree/21dc156d4550354d88b2d47da02da6f18b86a87c
+
+License:
+Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+https://creativecommons.org/licenses/by-nc/4.0/
+https://huggingface.co/lion-ai/wilga/raw/21dc156d4550354d88b2d47da02da6f18b86a87c/LICENSE
+
+Upstream attributions (from lion-ai/wilga NOTICE):
+- tiny-voca (Copyright 2026 Muhammed Nazeem, Apache-2.0):
+  https://github.com/n4ze3m/tiny-voca
+- CMUdict (Copyright 1993-2015 Carnegie Mellon University, BSD-2-Clause):
+  https://github.com/cmusphinx/cmudict
+- PoliMorf 0.6.7 (M. Woliński, M. Miłkowski, M. Ogrodniczuk, A. Przepiórkowski,
+  2012, BSD-2-Clause):
+  http://zil.ipipan.waw.pl/PoliMorf
+- MC Speech (M. Czyżnikiewicz, 2022, CC0 1.0)
+- Synthetic Polish voice training data generated with VoxCPM2 (OpenBMB,
+  Apache-2.0) from written voice descriptions; the seven released Polish voices
+  do not belong to real people.
