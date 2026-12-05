@@ -16,6 +16,7 @@ import {
   ensureTerminalPunctuation,
   limitAudioPeak,
   splitOversizedUtterance,
+  trimUtteranceSilence,
 } from '../lib/wilgaSynthesis';
 
 interface WilgaConfig {
@@ -245,7 +246,7 @@ async function synthesize(text: string, voice: WilgaVoice) {
         voiceIndex
       );
       if (audio) {
-        waves.push(audio);
+        waves.push(trimUtteranceSilence(audio, config.sample_rate));
         return;
       }
     }

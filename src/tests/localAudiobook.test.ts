@@ -25,6 +25,7 @@ import {
   ensureTerminalPunctuation,
   limitAudioPeak,
   splitOversizedUtterance,
+  trimUtteranceSilence,
 } from '../lib/wilgaSynthesis';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -182,6 +183,25 @@ describe('Wilga assets and synthesis helpers', () => {
       'trzy cztery',
     ]);
     expect(splitOversizedUtterance('pojedynczeslowo')).toEqual([]);
+  });
+
+  it('shortens quiet edges while preserving speech and pauses inside an utterance', () => {
+    const sampleRate = 24_000;
+    const samples = new Float32Array(sampleRate * 2).fill(0.001);
+    samples.fill(0.05, 7_200, 12_000);
+    samples.fill(-0.02, 24_000, 36_000);
+
+    const trimmed = trimUtteranceSilence(samples, sampleRate);
+
+    expect(trimmed).toEqual(samples.subarray(5_760, 38_880));
+  });
+
+  it('keeps quiet-only samples and clips with short edges intact', () => {
+    const quiet = new Float32Array(24_000).fill(0.001);
+    const short = Float32Array.of(0, 0.05, 0, -0.02, 0);
+
+    expect(trimUtteranceSilence(quiet, 24_000)).toBe(quiet);
+    expect(trimUtteranceSilence(short, 24_000)).toEqual(short);
   });
 
   it('limits audio peak, concatenates waves with silence gaps, and encodes 24 kHz WAV', async () => {
