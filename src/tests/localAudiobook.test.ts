@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { audiobookChunks, bufferAudiobook } from '../lib/localAudiobook';
+import {
+  boostedAudiobookRate,
+  buildAudiobookTimeline,
+  isInHoldBoostZone,
+  locateTimelinePosition,
+  progressForClip,
+} from '../lib/audiobookTimeline';
+import {
+  audiobookChunks,
+  bufferAudiobook,
+  requestAudiobook,
+} from '../lib/localAudiobook';
 import {
   DEFAULT_WILGA_VOICE,
   isWilgaVoice,
@@ -191,5 +202,88 @@ describe('Wilga assets and synthesis helpers', () => {
     expect(view.getUint32(0)).toBe(0x52494646); // RIFF
     expect(view.getUint32(24, true)).toBe(24_000);
     expect(view.getUint32(40, true)).toBe(limited.length * 2);
+  });
+});
+
+describe('audiobook timeline and hold-to-boost helpers', () => {
+  it('maps clip playback and scrubber positions deterministically across chunks', () => {
+    const timeline = buildAudiobookTimeline([
+      { text: '1234567890' }, // 10 chars -> 0.0..0.25
+      { text: '12345678901234567890' }, // 20 chars -> 0.25..0.75
+      { text: '1234567890' }, // 10 chars -> 0.75..1.0
+    ]);
+    expect(timeline.segments).toEqual([
+      { startFraction: 0, endFraction: 0.25 },
+      { startFraction: 0.25, endFraction: 0.75 },
+      { startFraction: 0.75, endFraction: 1 },
+    ]);
+
+    expect(progressForClip(timeline, 1, 0.5)).toBeCloseTo(0.5, 5);
+    expect(locateTimelinePosition(timeline, 0)).toEqual({
+      chunkIndex: 0,
+      offsetFraction: 0,
+    });
+    expect(locateTimelinePosition(timeline, 0.5)).toEqual({
+      chunkIndex: 1,
+      offsetFraction: 0.5,
+    });
+    expect(locateTimelinePosition(timeline, 1)).toEqual({
+      chunkIndex: 2,
+      offsetFraction: 0.95,
+    });
+  });
+
+  it('computes doubled boost rate capped at 4x and checks right-side hold zone', () => {
+    expect(boostedAudiobookRate(0.75)).toBe(2);
+    expect(boostedAudiobookRate(1)).toBe(2);
+    expect(boostedAudiobookRate(1.25)).toBe(2.5);
+    expect(boostedAudiobookRate(1.5)).toBe(3);
+    expect(boostedAudiobookRate(2)).toBe(4);
+    expect(boostedAudiobookRate(3)).toBe(4);
+
+    expect(isInHoldBoostZone(200, { left: 0, width: 400 })).toBe(false);
+    expect(isInHoldBoostZone(259, { left: 0, width: 400 })).toBe(false);
+    expect(isInHoldBoostZone(260, { left: 0, width: 400 })).toBe(true);
+    expect(isInHoldBoostZone(395, { left: 0, width: 400 })).toBe(true);
+    // Centered reader column on ultrawide desktop still resolves right 35% of the page
+    expect(isInHoldBoostZone(1300, { left: 944, width: 672 })).toBe(false);
+    expect(isInHoldBoostZone(1450, { left: 944, width: 672 })).toBe(true);
+  });
+
+  it('ignores stale worker responses with a mismatched request id after seeking', async () => {
+    const target = new EventTarget();
+    const posted: Array<{ id?: number }> = [];
+    const fakeWorker = {
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      postMessage: (msg: { id?: number }) => {
+        posted.push(msg);
+      },
+    } as unknown as Worker;
+
+    const controller = new AbortController();
+    const pending = requestAudiobook(
+      fakeWorker,
+      { type: 'speech', voice: 'dorota', text: 'Drugie zdanie.' },
+      controller.signal
+    );
+    const activeId = posted[0]?.id;
+    expect(activeId).toBeTypeOf('number');
+
+    const staleBlob = new Blob(['stale'], { type: 'audio/wav' });
+    const freshBlob = new Blob(['fresh'], { type: 'audio/wav' });
+    target.dispatchEvent(
+      new MessageEvent('message', {
+        data: { id: (activeId ?? 0) - 1, audio: staleBlob },
+      })
+    );
+    target.dispatchEvent(
+      new MessageEvent('message', {
+        data: { id: activeId, audio: freshBlob },
+      })
+    );
+
+    const result = await pending;
+    expect('audio' in result && result.audio).toBe(freshBlob);
   });
 });

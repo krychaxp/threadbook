@@ -86,17 +86,17 @@ export async function wilgaDownloadBytes(origin: string) {
 }
 
 export type AudiobookWorkerRequest =
-  | { type: 'prepare' }
-  | { type: 'speech'; voice: WilgaVoice; text: string };
+  | { type: 'prepare'; id?: number }
+  | { type: 'speech'; id?: number; voice: WilgaVoice; text: string };
 
 export type AudiobookProgress =
   | { state: 'loading'; loadedBytes: number }
   | { state: 'preparing' };
 
 export type AudiobookWorkerResult =
-  | { audio: Blob }
-  | { ready: true }
-  | { error: string };
+  | { id?: number; audio: Blob }
+  | { id?: number; ready: true }
+  | { id?: number; error: string };
 
 export type AudiobookWorkerMessage =
   | AudiobookWorkerResult

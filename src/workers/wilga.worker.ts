@@ -267,33 +267,56 @@ async function synthesize(text: string, voice: WilgaVoice) {
   return encodeWav(combined, config.sample_rate);
 }
 
+let latestSpeechRequestId: number | undefined;
+let workerQueue: Promise<void> = Promise.resolve();
+
 self.addEventListener(
   'message',
-  async (event: MessageEvent<AudiobookWorkerRequest>) => {
-    try {
-      if (event.data.type === 'prepare') {
-        await getEngine((progress) => {
-          self.postMessage({ progress } satisfies AudiobookWorkerMessage);
-        });
-        const ready = (await wilgaDownloadBytes(self.location.origin)) === 0;
-        self.postMessage(
-          ready
-            ? { ready: true }
-            : ({
-                error:
-                  'Nie udało się zapisać modelu. Sprawdź, czy przeglądarka ma wolne miejsce i zezwala na zapis danych.',
-              } satisfies AudiobookWorkerResult)
-        );
+  (event: MessageEvent<AudiobookWorkerRequest>) => {
+    const request = event.data;
+    const requestId = request.id;
+    if (request.type === 'speech' && requestId !== undefined) {
+      latestSpeechRequestId = requestId;
+    }
+    workerQueue = workerQueue.then(async () => {
+      if (
+        request.type === 'speech' &&
+        requestId !== undefined &&
+        latestSpeechRequestId !== undefined &&
+        requestId !== latestSpeechRequestId
+      ) {
         return;
       }
-      const audio = await synthesize(event.data.text, event.data.voice);
-      self.postMessage({ audio } satisfies AudiobookWorkerResult);
-    } catch (error) {
-      console.error('Wilga request failed', error);
-      self.postMessage({
-        error:
-          'Nie udało się uruchomić lokalnego lektora. Sprawdź połączenie z internetem i spróbuj ponownie.',
-      } satisfies AudiobookWorkerResult);
-    }
+      try {
+        if (request.type === 'prepare') {
+          await getEngine((progress) => {
+            self.postMessage({ progress } satisfies AudiobookWorkerMessage);
+          });
+          const ready = (await wilgaDownloadBytes(self.location.origin)) === 0;
+          self.postMessage(
+            ready
+              ? ({ id: requestId, ready: true } satisfies AudiobookWorkerResult)
+              : ({
+                  id: requestId,
+                  error:
+                    'Nie udało się zapisać modelu. Sprawdź, czy przeglądarka ma wolne miejsce i zezwala na zapis danych.',
+                } satisfies AudiobookWorkerResult)
+          );
+          return;
+        }
+        const audio = await synthesize(request.text, request.voice);
+        self.postMessage({
+          id: requestId,
+          audio,
+        } satisfies AudiobookWorkerResult);
+      } catch (error) {
+        console.error('Wilga request failed', error);
+        self.postMessage({
+          id: requestId,
+          error:
+            'Nie udało się uruchomić lokalnego lektora. Sprawdź połączenie z internetem i spróbuj ponownie.',
+        } satisfies AudiobookWorkerResult);
+      }
+    });
   }
 );

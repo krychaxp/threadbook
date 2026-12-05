@@ -179,6 +179,7 @@ test.describe('Reader views', () => {
         });
 
         const play = HTMLMediaElement.prototype.play;
+        const rateWatched = new WeakSet<HTMLAudioElement>();
         HTMLMediaElement.prototype.play = function () {
           if (this instanceof HTMLAudioElement) {
             finishCurrentClip = () => {
@@ -190,15 +191,14 @@ test.describe('Reader views', () => {
             document.documentElement.dataset.testAudioRate = String(
               this.playbackRate
             );
-            this.addEventListener(
-              'ratechange',
-              () => {
+            if (!rateWatched.has(this)) {
+              rateWatched.add(this);
+              this.addEventListener('ratechange', () => {
                 document.documentElement.dataset.testAudioRate = String(
                   this.playbackRate
                 );
-              },
-              { once: true }
-            );
+              });
+            }
           }
           return play.call(this);
         };
@@ -269,7 +269,57 @@ test.describe('Reader views', () => {
     ).toBeVisible();
     const highlight = page.locator('[data-audiobook-highlight]').first();
     await expect(highlight).toBeVisible();
+    const scrubber = page.getByRole('slider', {
+      name: 'Postęp lektora na stronie',
+    });
+    await expect(scrubber).toBeVisible();
     await expect(page).toHaveScreenshot('local-audiobook-playing.png');
+
+    // Scrubbing the Reels-style bottom bar moves highlight & playback position across the page.
+    const initialHighlightBox = (await highlight.boundingBox())!;
+    const scrubberBox = (await scrubber.boundingBox())!;
+    const scrubY = Math.round(scrubberBox.y + scrubberBox.height / 2);
+    const scrubNearEndX = Math.round(scrubberBox.x + scrubberBox.width * 0.85);
+    const scrubStartX = Math.round(scrubberBox.x + 4);
+    await page.mouse.move(scrubNearEndX, scrubY);
+    await page.mouse.down();
+    await expect(scrubber).toHaveAttribute('data-scrubbing', 'true');
+    await page.mouse.up();
+    await expect(scrubber).toHaveAttribute('data-scrubbing', 'false');
+    await expect(async () => {
+      const value = Number(await scrubber.inputValue());
+      expect(value).toBeGreaterThanOrEqual(75);
+      const nextBox = await highlight.boundingBox();
+      expect(nextBox?.y ?? 0).toBeGreaterThan(initialHighlightBox.y);
+    }).toPass({ timeout: 5_000 });
+    await page.mouse.move(scrubStartX, scrubY);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(async () => {
+      const value = Number(await scrubber.inputValue());
+      expect(value).toBeLessThanOrEqual(10);
+    }).toPass({ timeout: 5_000 });
+
+    // Holding the right side of the page boosts playback to 2x and restores rate on release.
+    const readerPage = page.locator(
+      'article[data-page-number="2"] [data-reader-page]'
+    );
+    const pageBox = (await readerPage.boundingBox())!;
+    const rightHoldX = Math.round(pageBox.x + pageBox.width * 0.85);
+    const rightHoldY = Math.round(pageBox.y + pageBox.height * 0.5);
+    await page.mouse.move(rightHoldX, rightHoldY);
+    await page.mouse.down();
+    await expect(page.locator('[data-audiobook-boost]')).toHaveText('2×');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-test-audio-rate',
+      '2'
+    );
+    await page.mouse.up();
+    await expect(page.locator('[data-audiobook-boost]')).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-test-audio-rate',
+      '1'
+    );
 
     const rate = controls.getByRole('combobox', { name: 'Tempo czytania' });
     await rate.selectOption('3');

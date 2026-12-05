@@ -388,6 +388,61 @@ describe('reader hold to focus', () => {
     );
     expect(setPostReadStatus).toHaveBeenCalledExactlyOnceWith('post-1', true);
   });
+
+  it('yields right-side long press to audiobook 2x boost while audiobook is playing', async () => {
+    vi.useFakeTimers();
+    await act(async () =>
+      root.render(
+        <FocusReader readerKey="book-1">
+          <div data-reader-page>Strona tekstu</div>
+        </FocusReader>
+      )
+    );
+    const body = container.querySelector<HTMLElement>('[data-reader-page]')!;
+    document.documentElement.dataset.audiobookPlaying = 'true';
+    try {
+      const rightX = Math.round(window.innerWidth * 0.85);
+      const leftX = Math.round(window.innerWidth * 0.2);
+
+      body.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX: rightX,
+          clientY: 200,
+        })
+      );
+      vi.advanceTimersByTime(450);
+      expect(container.querySelector('[data-reader-focus]')).toBeNull();
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX: rightX,
+          clientY: 200,
+        })
+      );
+
+      body.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerId: 2,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX: leftX,
+          clientY: 200,
+        })
+      );
+      vi.advanceTimersByTime(450);
+      expect(container.querySelector('[data-reader-focus]')).not.toBeNull();
+    } finally {
+      delete document.documentElement.dataset.audiobookPlaying;
+    }
+  });
 });
 
 function makePage(pageNumber: number): OriginalPage {

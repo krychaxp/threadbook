@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { isInHoldBoostZone } from './audiobookTimeline';
 
 // One gesture listener for the reader, regardless of the number of pages.
 export function useReaderFocus(readerKey: string | null) {
@@ -26,13 +27,21 @@ export function useReaderFocus(readerKey: string | null) {
     const onDown = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') return;
       reset();
+      const page = pageAt(event.target);
+      const pageBounds = page?.getBoundingClientRect();
+      const holdBounds =
+        pageBounds && pageBounds.width > 0
+          ? pageBounds
+          : { left: 0, width: window.innerWidth };
       if (
         !event.isPrimary ||
-        !pageAt(event.target) ||
+        !page ||
         (event.target instanceof Element &&
           event.target.closest(
-            'button, a, input, textarea, select, [contenteditable]'
+            'button, a, input, textarea, select, [contenteditable], [data-audiobook-scrubber]'
           )) ||
+        (document.documentElement.dataset.audiobookPlaying === 'true' &&
+          isInHoldBoostZone(event.clientX, holdBounds)) ||
         document.querySelector('dialog[open]')
       )
         return;

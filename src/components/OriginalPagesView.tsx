@@ -144,6 +144,8 @@ export function OriginalPagesView({
   const [highlightedPage, setHighlightedPage] = useState<number | null>(null);
   const [audiobookHighlight, setAudiobookHighlight] =
     useState<AudiobookChunk | null>(null);
+  const [audiobookScrubberVisible, setAudiobookScrubberVisible] =
+    useState(false);
   const [loadedPdf, setLoadedPdf] = useState<{
     sourceKey: string;
     doc: PDFDocumentProxy | null;
@@ -867,6 +869,7 @@ export function OriginalPagesView({
                       pdfDoc ? readPdfPageText(pdfDoc, position) : ''
                     }
                     onHighlight={setAudiobookHighlight}
+                    onActiveChange={setAudiobookScrubberVisible}
                     onPositionComplete={(position) => {
                       const page = pages?.find(
                         (p) => p.pageNumber === position
@@ -1190,7 +1193,9 @@ export function OriginalPagesView({
           )}
           <div
             data-reader-chrome
-            className="pointer-events-none absolute right-[max(0.625rem,env(safe-area-inset-right,0px))] bottom-2.5 z-10"
+            className={`pointer-events-none absolute right-[max(0.625rem,env(safe-area-inset-right,0px))] z-10 ${
+              audiobookScrubberVisible ? 'bottom-9' : 'bottom-2.5'
+            }`}
           >
             {activePage && (
               <button
