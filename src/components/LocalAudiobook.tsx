@@ -168,6 +168,7 @@ function playClip(
     player.addEventListener(
       'playing',
       () => {
+        if (player.paused) return;
         applyOffset();
         markLoaded();
         options.onStatus('playing');
@@ -177,7 +178,7 @@ function playClip(
     player.addEventListener(
       'pause',
       () => {
-        if (!player.ended) options.onStatus('paused');
+        if (!player.ended && player.paused) options.onStatus('paused');
       },
       listenerOptions
     );

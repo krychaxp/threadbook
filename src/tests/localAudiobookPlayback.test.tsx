@@ -701,4 +701,68 @@ describe('LocalAudiobook seek, pause, and cross-page prefetch reliability', () =
       container.querySelector<HTMLButtonElement>('button[aria-label="Pauza"]')
     ).not.toBeNull();
   });
+
+  it('ignores stale queued pause events from the previous clip when seeking to a cached chunk', async () => {
+    const longPage = Array.from(
+      { length: 6 },
+      (_, idx) =>
+        `Zdanie numer ${idx + 1} zawiera wystarczająco dużo słów, aby podzielić stronę na kilka osobnych fragmentów audio.`
+    ).join(' ');
+
+    await act(async () => {
+      root.render(
+        <LocalAudiobook
+          title="Testowa książka"
+          unit="Strona"
+          total={1}
+          getPosition={() => 1}
+          readText={() => longPage}
+          onHighlight={() => {}}
+          onPositionComplete={() => undefined}
+        />
+      );
+    });
+    await flushMicrotasks();
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Przeczytaj tę stronę"]'
+        )!
+        .click();
+    });
+    await flushMicrotasks();
+
+    // Resolve chunk 0 and prefetched chunk 1 so chunk 1 is cached.
+    await act(async () => {
+      latestWorker.resolveRequest(latestWorker.requests[0]?.id, 'chunk-0');
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      latestWorker.resolveRequest(latestWorker.requests[1]?.id, 'chunk-1');
+    });
+    await flushMicrotasks();
+
+    // Seek to cached chunk 1 (~25% of 6 equal-length chunks) while playing.
+    const slider = container.querySelector<HTMLInputElement>(
+      '[data-audiobook-scrubber] input[type="range"]'
+    )!;
+    await act(async () => {
+      setSliderValue(slider, 25);
+    });
+    await flushMicrotasks();
+
+    expect(latestAudio.paused).toBe(false);
+
+    // Simulate a stale queued 'pause' event from chunk 0 arriving after chunk 1 already started playing.
+    await act(async () => {
+      latestAudio.dispatchEvent(new Event('pause'));
+    });
+    await flushMicrotasks();
+
+    expect(latestAudio.paused).toBe(false);
+    expect(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Pauza"]')
+    ).not.toBeNull();
+  });
 });
