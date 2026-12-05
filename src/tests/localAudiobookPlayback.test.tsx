@@ -622,4 +622,83 @@ describe('LocalAudiobook seek, pause, and cross-page prefetch reliability', () =
 
     expect(latestAudio.paused).toBe(false);
   });
+
+  it('honors Resume clicked while a paused uncached seek target is still synthesizing', async () => {
+    const longPage = Array.from(
+      { length: 6 },
+      (_, idx) =>
+        `Zdanie numer ${idx + 1} zawiera wystarczająco dużo słów, aby podzielić stronę na kilka osobnych fragmentów audio.`
+    ).join(' ');
+
+    await act(async () => {
+      root.render(
+        <LocalAudiobook
+          title="Testowa książka"
+          unit="Strona"
+          total={1}
+          getPosition={() => 1}
+          readText={() => longPage}
+          onHighlight={() => {}}
+          onPositionComplete={() => undefined}
+        />
+      );
+    });
+    await flushMicrotasks();
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Przeczytaj tę stronę"]'
+        )!
+        .click();
+    });
+    await flushMicrotasks();
+
+    // Start playback on chunk 0, then pause.
+    await act(async () => {
+      latestWorker.resolveRequest(latestWorker.requests[0]?.id, 'chunk-0');
+    });
+    await flushMicrotasks();
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Pauza"]')!
+        .click();
+    });
+    await flushMicrotasks();
+    expect(latestAudio.paused).toBe(true);
+
+    // While paused, seek to an uncached chunk at 80%.
+    const slider = container.querySelector<HTMLInputElement>(
+      '[data-audiobook-scrubber] input[type="range"]'
+    )!;
+    await act(async () => {
+      setSliderValue(slider, 80);
+    });
+    await flushMicrotasks();
+
+    const seekReq = latestWorker.requests.at(-1);
+    expect(seekReq).toBeDefined();
+
+    // Click Resume BEFORE the uncached chunk finishes synthesizing.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Wznów odtwarzanie"]'
+        )!
+        .click();
+    });
+    await flushMicrotasks();
+
+    // When synthesis completes, audio must automatically start playing.
+    await act(async () => {
+      latestWorker.resolveRequest(seekReq!.id, 'chunk-target');
+    });
+    await flushMicrotasks();
+
+    expect(latestAudio.paused).toBe(false);
+    expect(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Pauza"]')
+    ).not.toBeNull();
+  });
 });

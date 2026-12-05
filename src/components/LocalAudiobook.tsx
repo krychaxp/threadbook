@@ -41,7 +41,6 @@ import { Toast } from './Toast';
 type PendingSeek = {
   chunkIndex: number;
   offsetFraction: number;
-  autoPlay: boolean;
 };
 
 type ActivePageSnapshot = {
@@ -618,7 +617,6 @@ export function LocalAudiobook({
     pendingSeekRef.current = {
       chunkIndex: target.chunkIndex,
       offsetFraction: target.offsetFraction,
-      autoPlay: resumePlaying,
     };
     seekController.abort(new DOMException('Seek', 'AbortError'));
     player.pause();
@@ -776,7 +774,6 @@ export function LocalAudiobook({
 
         let startChunkIndex = 0;
         let startOffsetFraction = 0;
-        let autoPlay = true;
 
         while (startChunkIndex < pageChunks.length) {
           signal.throwIfAborted();
@@ -833,7 +830,6 @@ export function LocalAudiobook({
 
           let jumped = false;
           let initialOffset = startOffsetFraction;
-          let shouldAutoPlay = autoPlay;
 
           try {
             for await (const clip of clips) {
@@ -845,9 +841,7 @@ export function LocalAudiobook({
               );
               updateProgressVisual(startProgress, true);
               const shouldStartPlaying =
-                shouldAutoPlay &&
-                desiredPlayingRef.current &&
-                !scrubbingRef.current;
+                desiredPlayingRef.current && !scrubbingRef.current;
               try {
                 await playClip(player, seekController.signal, clip.audio, {
                   offsetFraction: initialOffset,
@@ -899,7 +893,6 @@ export function LocalAudiobook({
                 liveClipRef.current = null;
               }
               initialOffset = 0;
-              shouldAutoPlay = true;
             }
           } catch (error) {
             if (signal.aborted) throw error;
@@ -907,7 +900,6 @@ export function LocalAudiobook({
             if (nextSeek) {
               startChunkIndex = nextSeek.chunkIndex;
               startOffsetFraction = nextSeek.offsetFraction;
-              autoPlay = nextSeek.autoPlay;
               jumped = true;
             } else {
               throw error;
@@ -995,7 +987,6 @@ export function LocalAudiobook({
       case 'playing': {
         setHoldBoostRate(null);
         desiredPlayingRef.current = false;
-        if (pendingSeekRef.current) pendingSeekRef.current.autoPlay = false;
         const playback = playbackRef.current;
         if (playback) {
           playback.player.pause();
@@ -1010,7 +1001,6 @@ export function LocalAudiobook({
       }
       case 'paused': {
         desiredPlayingRef.current = true;
-        if (pendingSeekRef.current) pendingSeekRef.current.autoPlay = true;
         if (liveClipRef.current) {
           resume();
         } else {
