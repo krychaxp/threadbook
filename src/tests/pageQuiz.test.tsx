@@ -669,6 +669,76 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
     }
   });
 
+  it('prevents concurrent getUserMedia calls and cleans up tracks if unmounted while acquiring mic', async () => {
+    let resolveMic: ((stream: MediaStream) => void) | undefined;
+    const stopTrack = vi.fn();
+    const getUserMedia = vi.fn(
+      () =>
+        new Promise<MediaStream>((resolve) => {
+          resolveMic = resolve;
+        })
+    );
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    });
+
+    class FakeMediaRecorder {
+      static isTypeSupported() {
+        return true;
+      }
+      state: 'inactive' | 'recording' = 'inactive';
+      mimeType = 'audio/webm';
+      start = vi.fn(() => {
+        this.state = 'recording';
+      });
+      stop = vi.fn(() => {
+        this.state = 'inactive';
+      });
+    }
+    vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+
+    await act(async () => {
+      root.render(
+        <PageQuizModal
+          targetId="book-voice-race:page:1"
+          title="Strona 1"
+          bookTitle="Historia"
+          currentPageNumber={1}
+          loadTextContext={async () => ({
+            currentText:
+              'Rewolucja przemysłowa w Anglii zaczęła się w XVIII wieku dzięki dostępności węgla kamiennego oraz wynalazkowi maszyny parowej.',
+          })}
+          onClose={vi.fn()}
+        />
+      );
+    });
+
+    const recordBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.includes('Nagraj głosówkę')
+    )!;
+
+    // Trigger rapid double click while getUserMedia is still pending
+    await act(async () => {
+      recordBtn.click();
+      recordBtn.click();
+    });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Łączenie z mikrofonem...');
+
+    // Unmount modal before getUserMedia resolves
+    await act(async () => {
+      root.render(null);
+    });
+
+    await act(async () => {
+      resolveMic?.({
+        getTracks: () => [{ stop: stopTrack }],
+      } as unknown as MediaStream);
+    });
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+  });
+
   it('shows friendly error without calling AI when page lacks text (e.g. scan)', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

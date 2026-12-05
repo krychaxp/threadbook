@@ -24,7 +24,11 @@ const PREFERRED_AUDIO_MIME_TYPES = [
 
 const VOICE_BITRATE_BPS = 32_000;
 
-export type VoiceRecorderState = 'idle' | 'recording' | 'recorded';
+export type VoiceRecorderState =
+  | 'idle'
+  | 'requesting'
+  | 'recording'
+  | 'recorded';
 
 function subscribeNoop(): () => void {
   return () => {};
@@ -171,6 +175,8 @@ export function useVoiceRecorder() {
   const [error, setError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
+  const requestingRef = useRef(false);
+  const requestTokenRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -202,6 +208,8 @@ export function useVoiceRecorder() {
   }, []);
 
   const stopRecording = useCallback(() => {
+    requestTokenRef.current += 1;
+    requestingRef.current = false;
     stopTimer();
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
@@ -213,10 +221,14 @@ export function useVoiceRecorder() {
           setState('idle');
         }
       }
+    } else if (mountedRef.current) {
+      setState((prev) => (prev === 'requesting' ? 'idle' : prev));
     }
   }, [stopStream, stopTimer]);
 
   const clearRecording = useCallback(() => {
+    requestTokenRef.current += 1;
+    requestingRef.current = false;
     stopTimer();
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
@@ -243,28 +255,37 @@ export function useVoiceRecorder() {
   }, [revokeCurrentUrl, stopStream, stopTimer]);
 
   const startRecording = useCallback(async () => {
+    if (requestingRef.current) return;
     if (!getRecorderSupportSnapshot()) {
       setError('Twoja przeglądarka nie obsługuje nagrywania głosu.');
       return;
     }
 
     clearRecording();
+    const token = ++requestTokenRef.current;
+    requestingRef.current = true;
     setError(null);
+    setState('requesting');
 
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
-      if (mountedRef.current) {
-        setError(mapRecordingError(err));
+      if (requestTokenRef.current === token) {
+        requestingRef.current = false;
+        if (mountedRef.current) {
+          setState('idle');
+          setError(mapRecordingError(err));
+        }
       }
       return;
     }
 
-    if (!mountedRef.current) {
+    if (!mountedRef.current || requestTokenRef.current !== token) {
       for (const track of stream.getTracks()) track.stop();
       return;
     }
+    requestingRef.current = false;
 
     streamRef.current = stream;
     chunksRef.current = [];
@@ -282,6 +303,7 @@ export function useVoiceRecorder() {
         recorder = new MediaRecorder(stream);
       } catch (err) {
         stopStream();
+        setState('idle');
         setError(mapRecordingError(err));
         return;
       }
@@ -341,6 +363,7 @@ export function useVoiceRecorder() {
     } catch (err) {
       stopStream();
       recorderRef.current = null;
+      setState('idle');
       setError(mapRecordingError(err));
       return;
     }
@@ -362,6 +385,8 @@ export function useVoiceRecorder() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      requestTokenRef.current += 1;
+      requestingRef.current = false;
       stopTimer();
       const recorder = recorderRef.current;
       if (recorder && recorder.state !== 'inactive') {

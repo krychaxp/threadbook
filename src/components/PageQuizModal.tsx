@@ -109,8 +109,9 @@ export function PageQuizModal({
   const trimmedAnswer = answerDraft.trim();
   const hasValidText = trimmedAnswer.length >= MIN_RECALL_ANSWER_CHARS;
   const hasAudio = recorder.state === 'recorded' && recorder.audioBlob !== null;
-  const isRecording = recorder.state === 'recording';
-  const canSubmit = !isRecording && (hasValidText || hasAudio);
+  const isRecordingOrRequesting =
+    recorder.state === 'recording' || recorder.state === 'requesting';
+  const canSubmit = !isRecordingOrRequesting && (hasValidText || hasAudio);
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -268,6 +269,17 @@ export function PageQuizModal({
                 >
                   <Mic className="h-3.5 w-3.5" />
                   Nagraj głosówkę
+                </button>
+              )}
+
+              {recorder.state === 'requesting' && (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3.5 py-1.5 text-xs font-semibold text-violet-700 opacity-70 dark:text-violet-300"
+                >
+                  <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+                  Łączenie z mikrofonem...
                 </button>
               )}
 
