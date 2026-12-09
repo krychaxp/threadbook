@@ -8,7 +8,7 @@
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "engines": {
-    "node": "^22.15.0 || >=24.0.0"
+    "node": ">=26.15.0"
   },
   "scripts": {
     "copy:reader-assets": "node src/scripts/copy-reader-assets.mjs",

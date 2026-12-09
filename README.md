@@ -8,7 +8,7 @@ ThreadBook is a Polish-language PDF and EPUB reader. Read a PDF in its original 
 
 ## Run locally
 
-Install Node.js 24 LTS and the pnpm version listed in [package.json](package.json).
+Install Node.js 26 LTS (≥ 26.15.0) and the pnpm version listed in [package.json](package.json).
 
 ```sh
 pnpm install --frozen-lockfile
