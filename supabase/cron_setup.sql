@@ -15,16 +15,11 @@
 --   'Bearer token matching CRON_SECRET in the ThreadBook deployment'
 -- );
 --
--- 3. Schedule the reminder job (the existing job name is kept for upgrades).
+-- 3. Run this section after the migrations. Scheduling by name updates the
+--    existing job for the same database role without first removing it.
 --    Quarter-hour ticks cover time zones offset by 30 or 45 minutes.
-
-do $$
-begin
-  perform cron.unschedule('threadbook-hourly-reading-reminders');
-exception
-  when others then null;
-end;
-$$;
+--    Only wake Vercel when a reminder is due. The endpoint rechecks eligibility
+--    before sending, so no subscription data needs to travel in the request.
 
 select cron.schedule(
   'threadbook-hourly-reading-reminders',
@@ -36,7 +31,11 @@ select cron.schedule(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'threadbook_cron_secret' limit 1)
     ),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    timeout_milliseconds := 30000
+  )
+  where exists (
+    select 1 from public.get_due_smart_reminder_candidates(now())
   );
   $$
 );

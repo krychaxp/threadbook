@@ -1,5 +1,5 @@
 import { createServerClient } from '@supabase/ssr';
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse, type NextRequest, type ProxyConfig } from 'next/server';
 import type { Database } from '@/types/database.types';
 import { getSupabaseConfig } from './lib/supabase/config';
 
@@ -52,8 +52,22 @@ export async function proxy(request: NextRequest) {
   return supabaseResponse;
 }
 
-export const config = {
+export const config: ProxyConfig = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|sw.js|push-sw.js|pdf.worker.min.mjs|manifest.webmanifest|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    {
+      // The reminder endpoint authenticates with CRON_SECRET, never a user session.
+      source:
+        '/((?!api/cron/reading-reminders(?:/|$)|_next/static|_next/image|icons/|audiobook-runtime/|third-party/|.*\\.(?:js|mjs|wasm|webmanifest|svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)',
+      // Match Supabase session cookies (including chunks) before invoking Proxy.
+      // A PKCE code verifier alone is handled by the OAuth callback.
+      has: [
+        {
+          type: 'header',
+          key: 'cookie',
+          value:
+            '(?:.*;\\s*)?sb-[a-zA-Z0-9-]+-auth-token(?:\\.\\d+)?=[^;]+(?:;.*)?',
+        },
+      ],
+    },
   ],
 };
