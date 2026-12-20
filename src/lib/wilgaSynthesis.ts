@@ -106,3 +106,30 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   }
   return new Blob([buffer], { type: 'audio/wav' });
 }
+
+// Wilga handles dotted dates, ISO dates, Polish abbreviations and currency.
+// Normalize other common print formats before handing them to the model.
+export function polishSpeechText(text: string) {
+  return text
+    .replace(
+      /\b(\d{1,2})([./-])(\d{1,2})\2(\d{4})\b(?:\s+roku\b)?/gu,
+      (whole, d, _, m, y) => {
+        const day = Number(d);
+        const month = Number(m);
+        if (
+          month < 1 ||
+          month > 12 ||
+          !day ||
+          day > new Date(Date.UTC(Number(y), month, 0)).getUTCDate()
+        )
+          return whole;
+        return d + '.' + m + '.' + y;
+      }
+    )
+    .replace(/\b(\d{4}-\d{2}-\d{2})\s+roku\b/gu, '$1')
+    .replace(
+      /\b\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?=,\d{2}\s*zł(?!\p{L}))/gu,
+      (amount) => amount.replace(/\s/gu, '')
+    )
+    .replace(/\bok\.\s+godz\.(?=\s*\d)/giu, 'około godziny');
+}

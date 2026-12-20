@@ -3,6 +3,7 @@ import {
   saveCloudSettings,
   deleteCloudBook,
 } from '../lib/cloudSync';
+import { listeningKey, saveListeningPoint } from './audiobookResume';
 import { db, getAccountSession } from './sessionStore';
 import {
   mutateGuestBook,
@@ -105,8 +106,10 @@ export async function resetBookOriginalProgress(bookId: string): Promise<void> {
   await mutateBook(bookId, 'page_reset');
 }
 export async function deleteBookCompletely(bookId: string): Promise<void> {
+  const key = listeningKey(bookId);
   if (getAccountSession()) await deleteCloudBook(bookId);
   else await deleteGuestBook(bookId);
+  saveListeningPoint(key, null);
 }
 
 async function mutateBook(

@@ -87,7 +87,14 @@ export async function wilgaDownloadBytes(origin: string) {
 
 export type AudiobookWorkerRequest =
   | { type: 'prepare'; id?: number }
-  | { type: 'speech'; id?: number; voice: WilgaVoice; text: string };
+  | {
+      type: 'speech';
+      id?: number;
+      voice: WilgaVoice;
+      text: string;
+      pauseMs?: number;
+      continues?: boolean;
+    };
 
 export type AudiobookProgress =
   | { state: 'loading'; loadedBytes: number }

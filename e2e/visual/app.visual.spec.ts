@@ -301,6 +301,37 @@ test.describe('Reader views', () => {
       expect(value).toBeLessThanOrEqual(10);
     }).toPass({ timeout: 5_000 });
 
+    // A tap on text seeks to that sentence, including after a reload.
+    const sentence = page
+      .locator('.pdf-audiobook-text-layer span')
+      .filter({ hasText: 'Zakladki oraz notatki' });
+    if (isMobile) await sentence.tap();
+    else await sentence.click();
+    await expect
+      .poll(async () => Number(await scrubber.inputValue()))
+      .toBeGreaterThan(50);
+    const sentenceY = (await highlight.boundingBox())!.y;
+    expect(sentenceY).toBeGreaterThan(initialHighlightBox.y);
+    await page.reload({ waitUntil: 'networkidle' });
+    await controls.getByRole('button', { name: 'Kontynuuj odsłuch' }).click();
+    await expect(highlight).toBeVisible();
+    await expect
+      .poll(async () => (await highlight.boundingBox())?.y)
+      .toBeCloseTo(sentenceY, 0);
+    // Changing pages manually follows the settled page in either direction.
+    await page.locator('article[data-page-number="2"] canvas').hover();
+    await page.mouse.wheel(0, -500);
+    await expect(pause).toHaveAccessibleDescription('Strona 1 z 2');
+    await expect(
+      page
+        .locator('article[data-page-number="1"] [data-audiobook-highlight]')
+        .first()
+    ).toBeVisible();
+    await page.locator('article[data-page-number="1"]').focus();
+    await page.keyboard.press('PageDown');
+    await expect(pause).toHaveAccessibleDescription('Strona 2 z 2');
+    await expect(highlight).toBeVisible();
+
     // Holding the right side of the page boosts playback to 2x and restores rate on release.
     const readerPage = page.locator(
       'article[data-page-number="2"] [data-reader-page]'
@@ -476,7 +507,7 @@ test.describe('Reader views', () => {
         await expect(
           page.locator(`article[data-page-number="${number}"]`)
         ).toHaveAttribute('data-is-read', 'true', { timeout: 150 });
-      }).toPass({ timeout: 10_000 });
+      }).toPass({ timeout: 10_000, intervals: [100] });
     };
     await finishPage(1);
     await expect(pause).toHaveAccessibleDescription('Strona 2 z 2');

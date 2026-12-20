@@ -8,12 +8,12 @@ import {
   type AudiobookWorkerMessage,
   type AudiobookWorkerRequest,
   type AudiobookWorkerResult,
-  type WilgaVoice,
 } from '../lib/wilgaAssets';
 import {
   concatAudio,
   encodeWav,
   ensureTerminalPunctuation,
+  polishSpeechText,
   limitAudioPeak,
   splitOversizedUtterance,
   trimUtteranceSilence,
@@ -225,13 +225,21 @@ async function synthesizeUtterance(
   return new Float32Array(audioData);
 }
 
-async function synthesize(text: string, voice: WilgaVoice) {
+async function synthesize({
+  text,
+  voice,
+  pauseMs = 0,
+  continues,
+}: Extract<AudiobookWorkerRequest, { type: 'speech' }>) {
   const { session, config, frontend } = await getEngine();
   const voiceIndex = config.voices.indexOf(voice);
   if (voiceIndex < 0) {
     throw new Error('Wybrany głos lektora jest niedostępny.');
   }
-  const normalized = ensureTerminalPunctuation(frontend.normalize(text));
+  const body = frontend.normalize(polishSpeechText(text));
+  const normalized = continues
+    ? body.trimEnd().replace(/[,;:]?$/u, ',')
+    : ensureTerminalPunctuation(body);
   const tokenLimit = Math.max(1, config.max_tokens - 12);
   const waves: Float32Array[] = [];
 
@@ -264,6 +272,10 @@ async function synthesize(text: string, voice: WilgaVoice) {
     throw new Error('Lektor nie mógł odczytać tego fragmentu.');
   }
   const gapSamples = Math.round(0.08 * config.sample_rate);
+  if (pauseMs)
+    waves.push(
+      new Float32Array(Math.round((config.sample_rate * pauseMs) / 1000))
+    );
   const combined = limitAudioPeak(concatAudio(waves, gapSamples));
   return encodeWav(combined, config.sample_rate);
 }
@@ -305,7 +317,7 @@ self.addEventListener(
           );
           return;
         }
-        const audio = await synthesize(request.text, request.voice);
+        const audio = await synthesize(request);
         self.postMessage({
           id: requestId,
           audio,

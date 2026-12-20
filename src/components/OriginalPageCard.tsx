@@ -19,6 +19,7 @@ interface OriginalPageCardProps {
   pdfDoc: PDFDocumentProxy | null;
   invertPages: boolean;
   isHighlighted: boolean;
+  onReadAt?: (offset: number) => void;
   audiobookHighlight?: AudiobookTextRange | null;
   isActiveSlide?: boolean;
   scrollDirection?: PdfScrollDirection;
@@ -32,6 +33,7 @@ export function OriginalPageCard({
   invertPages,
   isHighlighted,
   audiobookHighlight,
+  onReadAt,
   isActiveSlide = false,
   scrollDirection = 'vertical',
   initialPreview = null,
@@ -357,6 +359,7 @@ export function OriginalPageCard({
                 pdfDoc={pdfDoc}
                 pageNumber={page.pageNumber}
                 range={audiobookHighlight}
+                onReadAt={onReadAt}
               />
             )}
         </div>
