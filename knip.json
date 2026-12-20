@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    "public/push-sw.js",
+    "public/sw.js"
+  ],
+  "ignoreIssues": {
+    "src/types/database.types.ts": [
+      "exports",
+      "types"
+    ]
+  }
+}
