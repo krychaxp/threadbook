@@ -52,14 +52,15 @@ import type {
   ReaderSettings,
 } from '../types/book';
 import { openPdfDocumentFromBlob } from '../lib/pdfPageRenderer';
-import { extractPdfPageTextContext, readPdfPageText } from '../lib/pdfPageText';
+import { readPdfNarration } from '../lib/pdfNarration';
+import { extractPdfPageTextContext } from '../lib/pdfPageText';
 import type { AudiobookChunk } from '../lib/localAudiobook';
 import { useHasCachedQuiz } from '../lib/quizCache';
 import type { PdfBottomBarActions } from './BottomNav';
 import { OriginalPageCard } from './OriginalPageCard';
 import { PageCommentsModal } from './PageCommentsModal';
 import { PageQuizModal } from './PageQuizModal';
-import { LocalAudiobook } from './LocalAudiobook';
+import { LocalAudiobook, type AudiobookControls } from './LocalAudiobook';
 import { BookNavigation } from './BookNavigation';
 import { ReadingProgressBar } from './ReadingProgressBar';
 
@@ -142,6 +143,7 @@ export function OriginalPagesView({
   );
   const [quizPage, setQuizPage] = useState<OriginalPage | null>(null);
   const [highlightedPage, setHighlightedPage] = useState<number | null>(null);
+  const playerRef = useRef<AudiobookControls>(null);
   const [audiobookHighlight, setAudiobookHighlight] =
     useState<AudiobookChunk | null>(null);
   const [audiobookScrubberVisible, setAudiobookScrubberVisible] =
@@ -231,6 +233,7 @@ export function OriginalPagesView({
   const pageElementsRef = useRef<Map<number, HTMLElement>>(new Map());
   const autoResumedBookRef = useRef<string | null>(null);
   const snapIdleTimerRef = useRef<number | null>(null);
+  const sliderTargetRef = useRef<number | null>(null);
   const lastWheelStepAtRef = useRef(0);
   const savedResumePage = getBookResumePosition(book.id)?.pageNumber;
   const rawInitialResumePage =
@@ -289,6 +292,7 @@ export function OriginalPagesView({
       if (slideSize <= 0) return false;
 
       const clamped = Math.max(0, Math.min(index, totalSlidesCount - 1));
+      if (sliderTargetRef.current !== clamped) sliderTargetRef.current = null;
       updateActiveSlideIndex(clamped);
 
       scrollToAxisOffset(scroller, clamped * slideSize, behavior, isHorizontal);
@@ -536,14 +540,22 @@ export function OriginalPagesView({
     const scroller = scrollerRef.current;
     if (!scroller || totalSlidesCount <= 0) return;
 
+    const clearSliderTarget = () => {
+      sliderTargetRef.current = null;
+    };
     const finalizeSettledScroll = () => {
       const slideSize = getSlideSize(scroller, isHorizontal);
       if (slideSize <= 0) return;
 
       const currentOffset = getScrollOffset(scroller, isHorizontal);
+      // A fling can finish after an instant slider jump on mobile. Respect
+      // the explicit destination until another gesture takes over.
       const nearestIndex = Math.max(
         0,
-        Math.min(Math.round(currentOffset / slideSize), totalSlidesCount - 1)
+        Math.min(
+          sliderTargetRef.current ?? Math.round(currentOffset / slideSize),
+          totalSlidesCount - 1
+        )
       );
       updateActiveSlideIndex(nearestIndex);
 
@@ -551,15 +563,19 @@ export function OriginalPagesView({
         scrollToAxisOffset(
           scroller,
           nearestIndex * slideSize,
-          'smooth',
+          sliderTargetRef.current === null ? 'smooth' : 'instant',
           isHorizontal
+        );
+      } else if (filter === 'all') {
+        playerRef.current?.goToPage(
+          visiblePages[nearestIndex]?.pageNumber ?? null
         );
       }
     };
 
     const onScroll = () => {
       const slideSize = getSlideSize(scroller, isHorizontal);
-      if (slideSize > 0) {
+      if (slideSize > 0 && sliderTargetRef.current === null) {
         updateActiveSlideIndex(
           Math.max(
             0,
@@ -588,9 +604,14 @@ export function OriginalPagesView({
       finalizeSettledScroll();
     };
 
+    scroller.addEventListener('pointerdown', clearSliderTarget);
+    scroller.addEventListener('wheel', clearSliderTarget, { passive: true });
     scroller.addEventListener('scroll', onScroll, { passive: true });
     scroller.addEventListener('scrollend', onScrollEnd);
     return () => {
+      clearSliderTarget();
+      scroller.removeEventListener('pointerdown', clearSliderTarget);
+      scroller.removeEventListener('wheel', clearSliderTarget);
       scroller.removeEventListener('scroll', onScroll);
       scroller.removeEventListener('scrollend', onScrollEnd);
       if (snapIdleTimerRef.current !== null) {
@@ -598,7 +619,14 @@ export function OriginalPagesView({
         snapIdleTimerRef.current = null;
       }
     };
-  }, [totalSlidesCount, updateActiveSlideIndex, pdfDoc, isHorizontal]);
+  }, [
+    totalSlidesCount,
+    updateActiveSlideIndex,
+    pdfDoc,
+    isHorizontal,
+    visiblePages,
+    filter,
+  ]);
 
   // Keyboard arrow / PageUp / PageDown paging and Escape to dismiss page nav overlay
   useEffect(() => {
@@ -861,12 +889,17 @@ export function OriginalPagesView({
                 items={pages ?? []}
                 audiobook={
                   <LocalAudiobook
+                    key={book.id}
+                    ref={playerRef}
+                    bookId={book.id}
                     title={book.title}
                     unit="Strona"
                     total={pdfDoc?.numPages ?? 0}
                     getPosition={() => activePage?.pageNumber ?? null}
-                    readText={(position) =>
-                      pdfDoc ? readPdfPageText(pdfDoc, position) : ''
+                    readText={async (position) =>
+                      pdfDoc
+                        ? (await readPdfNarration(pdfDoc, position)).text
+                        : ''
                     }
                     onHighlight={setAudiobookHighlight}
                     onActiveChange={setAudiobookScrubberVisible}
@@ -995,6 +1028,9 @@ export function OriginalPagesView({
                   pdfDoc={pdfDoc}
                   invertPages={invertPages}
                   isHighlighted={highlightedPage === page.pageNumber}
+                  onReadAt={(offset) =>
+                    playerRef.current?.readAt(page.pageNumber, offset)
+                  }
                   audiobookHighlight={
                     audiobookHighlight?.position === page.pageNumber
                       ? audiobookHighlight
@@ -1180,12 +1216,17 @@ export function OriginalPagesView({
                   disabled={visiblePages.length < 2}
                   aria-orientation="vertical"
                   aria-valuetext={`Strona ${visiblePages[clampedPageIndex].pageNumber} z ${pages?.length}`}
-                  onChange={(event) =>
-                    scrollToSlideIndex(
-                      event.currentTarget.valueAsNumber - 1,
-                      'instant'
-                    )
-                  }
+                  onChange={(event) => {
+                    const index = event.currentTarget.valueAsNumber - 1;
+                    sliderTargetRef.current = index;
+                    // An earlier page can still be synthesizing when the slider moves again.
+                    // Cancel it before its first highlight can pull the reader back.
+                    if (scrollToSlideIndex(index, 'instant')) {
+                      playerRef.current?.goToPage(
+                        visiblePages[index].pageNumber
+                      );
+                    }
+                  }}
                   className="min-h-0 w-full flex-1 cursor-grab touch-none rounded-xl accent-blue-500 [direction:ltr] [writing-mode:vertical-lr] focus-visible:outline-2 focus-visible:outline-blue-500 active:cursor-grabbing disabled:cursor-default disabled:opacity-35"
                 />
               </label>

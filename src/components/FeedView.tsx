@@ -292,6 +292,8 @@ export function FeedView({
           items={posts ?? []}
           audiobook={
             <LocalAudiobook
+              key={book.id}
+              bookId={book.id}
               title={book.title}
               unit="Fragment"
               total={posts?.length ?? 0}

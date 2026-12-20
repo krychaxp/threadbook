@@ -856,3 +856,98 @@ describe('LocalAudiobook seek, pause, and cross-page prefetch reliability', () =
     }
   });
 });
+
+describe('PDF narration navigation', () => {
+  it('warns only when a scan is reached and never marks it as read', async () => {
+    const complete = vi.fn();
+    const pages = ['Widziałem prze-', 'wodnika.', '', 'Koniec.'];
+    await act(async () =>
+      root.render(
+        <LocalAudiobook
+          title="Test"
+          unit="Strona"
+          total={4}
+          getPosition={() => 1}
+          readText={(n) => pages[n - 1]}
+          onHighlight={() => {}}
+          onPositionComplete={complete}
+        />
+      )
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Słuchaj książki"]')!
+        .click()
+    );
+    const full = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Słuchaj całej książki')
+    );
+    await act(async () => full!.click());
+    expect(latestWorker.requests[0]).toMatchObject({
+      text: 'Widziałem',
+      continues: true,
+    });
+    await act(async () => {
+      latestWorker.autoResolve = true;
+      latestWorker.resolveRequest(latestWorker.requests[0].id);
+    });
+    expect(latestWorker.requests[1].text).toBe('przewodnika.');
+    await act(async () => latestAudio.finishClip());
+    expect(container.textContent).not.toContain('OCR');
+    await act(async () => latestAudio.finishClip());
+    expect(container.textContent).toContain('Pominięto stronę 3 bez tekstu');
+    await act(async () => latestAudio.finishClip());
+    expect(complete.mock.calls).toEqual([[1], [2], [4]]);
+  });
+
+  it('keeps a pause across page changes and cancels superseded narration', async () => {
+    const controls = { current: null } as React.RefObject<
+      import('../components/LocalAudiobook').AudiobookControls | null
+    >;
+    const complete = vi.fn();
+    await act(async () =>
+      root.render(
+        <LocalAudiobook
+          ref={controls}
+          title="Test"
+          unit="Strona"
+          total={3}
+          getPosition={() => 1}
+          readText={(n) => 'Strona ' + n + '.'}
+          onHighlight={() => {}}
+          onPositionComplete={complete}
+        />
+      )
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Przeczytaj tę stronę"]'
+        )!
+        .click()
+    );
+    await act(async () =>
+      latestWorker.resolveRequest(latestWorker.requests[0].id)
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Pauza"]')!
+        .click()
+    );
+    const oldWorker = latestWorker;
+    await act(async () => controls.current!.goToPage(2));
+    expect(oldWorker.terminated).toBe(true);
+    await act(async () => controls.current!.goToPage(3));
+    expect(latestWorker.requests[0].text).toBe('Strona 3.');
+    await act(async () =>
+      latestWorker.resolveRequest(latestWorker.requests[0].id)
+    );
+    expect(latestAudio.paused).toBe(true);
+    expect(
+      container
+        .querySelector('input[type=range]')
+        ?.getAttribute('aria-valuetext')
+    ).toContain('Strona 3');
+    expect(complete).not.toHaveBeenCalled();
+  });
+});

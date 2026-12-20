@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, TextLayer } from 'pdfjs-dist';
 import type { AudiobookTextRange } from '../lib/localAudiobook';
-import { joinPdfText } from '../lib/pdfPageText';
+import { readPdfNarration } from '../lib/pdfNarration';
 
 type TextRun = AudiobookTextRange & { node: Text };
 type HighlightBox = {
@@ -17,10 +17,12 @@ export function PdfAudiobookHighlight({
   pdfDoc,
   pageNumber,
   range,
+  onReadAt,
 }: {
   pdfDoc: PDFDocumentProxy;
   pageNumber: number;
   range: AudiobookTextRange;
+  onReadAt?: (offset: number) => void;
 }) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
@@ -40,7 +42,10 @@ export function PdfAudiobookHighlight({
         import('pdfjs-dist'),
       ]);
       controller.signal.throwIfAborted();
-      const content = await page.getTextContent();
+      const [content, narration] = await Promise.all([
+        page.getTextContent(),
+        readPdfNarration(pdfDoc, pageNumber),
+      ]);
       controller.signal.throwIfAborted();
       const base = page.getViewport({ scale: 1 });
       const scale = overlay.getBoundingClientRect().width / base.width;
@@ -63,9 +68,16 @@ export function PdfAudiobookHighlight({
 
       const positions: TextRun[] = [];
       const { textDivs } = layer;
-      joinPdfText(content.items, (index, start, end) => {
+      narration.runs.forEach(({ index, start, end }) => {
         const node = textDivs[index]?.firstChild;
-        if (node instanceof Text) positions.push({ node, start, end });
+        if (node instanceof Text) {
+          positions.push({ node, start, end });
+          if (node.parentElement) {
+            node.parentElement.style.pointerEvents = 'auto';
+            node.parentElement.style.cursor = 'pointer';
+            node.parentElement.title = 'Czytaj od tego zdania';
+          }
+        }
       });
       setRuns(positions);
     };
@@ -80,6 +92,50 @@ export function PdfAudiobookHighlight({
       container.replaceChildren();
     };
   }, [pageNumber, pdfDoc]);
+
+  const callback = useRef(onReadAt);
+  useLayoutEffect(() => {
+    callback.current = onReadAt;
+  }, [onReadAt]);
+
+  useEffect(() => {
+    const layer = textLayerRef.current;
+    if (!layer || !runs.length) return;
+    let timer: number | undefined;
+    const cancel = () => window.clearTimeout(timer);
+    const select = (event: MouseEvent) => {
+      cancel();
+      if (event.detail > 1) return;
+      const run = runs.find((item) => item.node.parentElement === event.target);
+      if (!run) return;
+      // Use glyph bounds instead of assuming a fixed width font.
+      const glyph = document.createRange();
+      for (let i = 0; i < run.node.length; i++) {
+        glyph.setStart(run.node, i);
+        glyph.setEnd(run.node, i + 1);
+        const box = glyph.getBoundingClientRect();
+        if (
+          event.clientX >= box.left &&
+          event.clientX <= box.right &&
+          event.clientY >= box.top &&
+          event.clientY <= box.bottom
+        ) {
+          timer = window.setTimeout(
+            () => callback.current?.(run.start + i),
+            310
+          );
+          return;
+        }
+      }
+    };
+    layer.addEventListener('click', select);
+    layer.addEventListener('pointerdown', cancel);
+    return () => {
+      cancel();
+      layer.removeEventListener('click', select);
+      layer.removeEventListener('pointerdown', cancel);
+    };
+  }, [runs]);
 
   useLayoutEffect(() => {
     const overlay = overlayRef.current;

@@ -10,7 +10,15 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  type Ref,
+  useImperativeHandle,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import {
   boostedAudiobookRate,
   buildAudiobookTimeline,
@@ -24,7 +32,8 @@ import {
   bufferAudiobook,
   createAudiobookWorker,
   requestAudiobook,
-  splitPositionChunks,
+  playbackChunks,
+  joinPageBoundary,
   type AudiobookChunk,
 } from '../lib/localAudiobook';
 import {
@@ -35,6 +44,12 @@ import {
   type AudiobookProgress,
   type WilgaVoice,
 } from '../lib/wilgaAssets';
+import {
+  listeningKey,
+  readListeningPoint,
+  saveListeningPoint,
+  type ListeningPoint,
+} from '../db/audiobookResume';
 import { AudiobookScrubber } from './AudiobookScrubber';
 import { Modal } from './Modal';
 import { Toast } from './Toast';
@@ -62,7 +77,14 @@ type PreparedPage = {
   clipCache: Map<number, Blob>;
 };
 
+export type AudiobookControls = {
+  goToPage: (position: number | null) => void;
+  readAt: (position: number, offset: number) => void;
+};
+
 type Playback = {
+  position: number;
+  continuous: boolean;
   controller: AbortController;
   player: HTMLAudioElement;
 };
@@ -81,6 +103,8 @@ type Download =
   | { state: 'error'; message: string };
 
 interface LocalAudiobookProps {
+  ref?: Ref<AudiobookControls>;
+  bookId?: string;
   title: string;
   unit: 'Strona' | 'Fragment';
   total: number;
@@ -226,6 +250,8 @@ function playClip(
 }
 
 export function LocalAudiobook({
+  ref,
+  bookId,
   title,
   unit,
   total,
@@ -236,6 +262,18 @@ export function LocalAudiobook({
   onActiveChange,
 }: LocalAudiobookProps) {
   const id = useId();
+  const storageKey = bookId ? listeningKey(bookId) : null;
+  const [savedPoint, setSaved] = useState<ListeningPoint | null>(() =>
+    storageKey ? readListeningPoint(storageKey, Number.MAX_SAFE_INTEGER) : null
+  );
+  const saved = savedPoint && savedPoint.position <= total ? savedPoint : null;
+  const [skipped, setSkipped] = useState<string | null>(null);
+
+  const remember = (point: ListeningPoint | null) => {
+    if (!storageKey) return;
+    saveListeningPoint(storageKey, point);
+    setSaved(point);
+  };
   const [open, setOpen] = useState(false);
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
   const [status, setStatus] = useState<Status>({ state: 'idle' });
@@ -740,16 +778,25 @@ export function LocalAudiobook({
     applySeek(fraction, shouldResume);
   };
 
-  const start = async (first: number, last: number) => {
+  const start = async (
+    first: number,
+    continuous: boolean,
+    offset = 0,
+    autoPlay = true
+  ) => {
+    const last = continuous ? total : first;
     stop();
     setProgressError(null);
+    setSkipped(null);
     setOpen(false);
     const playback: Playback = {
+      position: first,
+      continuous,
       controller: new AbortController(),
       player: new Audio(),
     };
     playbackRef.current = playback;
-    desiredPlayingRef.current = true;
+    desiredPlayingRef.current = autoPlay;
     const {
       player,
       controller: { signal },
@@ -759,6 +806,8 @@ export function LocalAudiobook({
 
     const preparedPages = new Map<number, Promise<PreparedPage | null>>();
 
+    const skipped: number[] = [];
+
     const getPreparedPage = (pos: number): Promise<PreparedPage | null> => {
       if (pos > last) return Promise.resolve(null);
       const existing = preparedPages.get(pos);
@@ -767,8 +816,25 @@ export function LocalAudiobook({
         signal.throwIfAborted();
         const text = await readText(pos);
         signal.throwIfAborted();
-        const chunks = splitPositionChunks(text, pos);
+        const chunks = playbackChunks(text, pos);
         if (!chunks.length) return null;
+        const tail = chunks.at(-1)!;
+        if (unit === 'Strona') {
+          // Also reconstruct the first word on a direct jump or a restored page.
+          if (pos > 1 && /^\p{Ll}/u.test(chunks[0].text)) {
+            const previous = await readText(pos - 1);
+            signal.throwIfAborted();
+            const previousTail = playbackChunks(previous, pos - 1).at(-1);
+            if (previousTail)
+              chunks[0].text =
+                joinPageBoundary(previousTail, text) + chunks[0].text;
+          }
+          if (pos < last && !/[.!?…][”»)]?$/u.test(tail.text)) {
+            const next = await readText(pos + 1);
+            signal.throwIfAborted();
+            joinPageBoundary(tail, next);
+          }
+        }
         return {
           position: pos,
           chunks,
@@ -803,6 +869,15 @@ export function LocalAudiobook({
         const prepared = await getPreparedPage(position);
         signal.throwIfAborted();
         if (!prepared) {
+          if (unit === 'Strona' && continuous) {
+            skipped.push(position);
+            const pages = skipped.slice(-8).join(', ');
+            setSkipped(
+              skipped.length === 1
+                ? `Pominięto stronę ${position} bez tekstu. Odczyt skanów wymaga OCR.`
+                : `Pominięto strony bez tekstu: ${skipped.length > 8 ? '… ' : ''}${pages}. Odczyt skanów wymaga OCR.`
+            );
+          }
           preparedPages.delete(position);
           continue;
         }
@@ -833,7 +908,13 @@ export function LocalAudiobook({
         setScrubberPage(position);
         updateProgressVisual(0, true);
 
-        let startChunkIndex = 0;
+        let startChunkIndex =
+          position === first
+            ? Math.max(
+                0,
+                pageChunks.findIndex((chunk) => chunk.end > offset)
+              )
+            : 0;
         let startOffsetFraction = 0;
         let completedCurrentPage = false;
 
@@ -863,7 +944,13 @@ export function LocalAudiobook({
               if (cached) return { audio: cached, chunk, chunkIndex };
               const result = await requestAudiobook(
                 activeWorker,
-                { type: 'speech', voice, text: chunk.text },
+                {
+                  type: 'speech',
+                  voice,
+                  text: chunk.text,
+                  pauseMs: chunk.pauseMs,
+                  continues: chunk.continues,
+                },
                 seekController.signal
               );
               if (!('audio' in result))
@@ -883,7 +970,13 @@ export function LocalAudiobook({
                   const firstChunk = nextPage.chunks[0];
                   const result = await requestAudiobook(
                     activeWorker,
-                    { type: 'speech', voice, text: firstChunk.text },
+                    {
+                      type: 'speech',
+                      voice,
+                      text: firstChunk.text,
+                      pauseMs: firstChunk.pauseMs,
+                      continues: firstChunk.continues,
+                    },
                     seekController.signal
                   );
                   if ('audio' in result) {
@@ -945,6 +1038,12 @@ export function LocalAudiobook({
                       player.pause();
                       return;
                     }
+                    playback.position = clip.chunk.position;
+                    remember({
+                      position: playback.position,
+                      offset: clip.chunk.start,
+                      continuous,
+                    });
                     desiredPlayingRef.current = state === 'playing';
                     setStatus({ state, position: clip.chunk.position });
                     onHighlight(clip.chunk);
@@ -960,8 +1059,10 @@ export function LocalAudiobook({
                   },
                 });
               } finally {
-                liveClipRef.current = null;
+                if (playbackRef.current === playback)
+                  liveClipRef.current = null;
               }
+              signal.throwIfAborted();
               if (clip.chunkIndex === pageChunks.length - 1) {
                 markCurrentPageCompleted();
               }
@@ -998,6 +1099,7 @@ export function LocalAudiobook({
       }
 
       if (!foundAnyChunk) {
+        setSkipped(null);
         throw new Error(
           unit === 'Strona'
             ? 'Brak tekstu do odczytania. Strony zapisane jako obraz wymagają OCR.'
@@ -1006,6 +1108,7 @@ export function LocalAudiobook({
       }
 
       signal.throwIfAborted();
+      remember(null);
       setStatus({ state: 'done' });
     } catch (error) {
       if (!signal.aborted) {
@@ -1033,6 +1136,27 @@ export function LocalAudiobook({
     }
   };
 
+  useImperativeHandle(ref, () => ({
+    goToPage(position) {
+      const current = playbackRef.current;
+      if (!current || position === current.position) return;
+      if (position === null) {
+        stop();
+        return;
+      }
+      void start(position, current.continuous, 0, desiredPlayingRef.current);
+    },
+    readAt(position, offset) {
+      const page = activePageRef.current;
+      if (!page || page.position !== position) return;
+      const index = page.chunks.findIndex(
+        (chunk) => chunk.start <= offset && offset < chunk.end
+      );
+      if (index !== -1)
+        applySeek(page.timeline.segments[index].startFraction, true);
+    },
+  }));
+
   const boostLocked = speedBoost === 'locked';
   const showHeldBoost =
     !boostLocked && speedBoost !== null && status.state === 'playing';
@@ -1055,6 +1179,13 @@ export function LocalAudiobook({
     savePreference(ratePreference, String(nextRate));
   };
 
+  const resumeHere =
+    unit === 'Strona' &&
+    saved &&
+    (saved.offset > 0 || saved.continuous) &&
+    saved.position === getPosition()
+      ? saved
+      : null;
   const togglePlayback = () => {
     switch (status.state) {
       case 'loading':
@@ -1089,7 +1220,9 @@ export function LocalAudiobook({
       default: {
         const position = getPosition();
         if (position === null) openPlayer();
-        else void start(position, position);
+        else if (resumeHere)
+          void start(position, resumeHere.continuous, resumeHere.offset);
+        else void start(position, false);
       }
     }
   };
@@ -1107,9 +1240,11 @@ export function LocalAudiobook({
         ? 'Pauza'
         : status.state === 'paused'
           ? 'Wznów odtwarzanie'
-          : unit === 'Strona'
-            ? 'Przeczytaj tę stronę'
-            : 'Przeczytaj ten fragment';
+          : resumeHere
+            ? 'Kontynuuj odsłuch'
+            : unit === 'Strona'
+              ? 'Przeczytaj tę stronę'
+              : 'Przeczytaj ten fragment';
   const PlaybackIcon =
     status.state === 'loading'
       ? LoaderCircle
@@ -1368,13 +1503,28 @@ export function LocalAudiobook({
               )}
               {wilgaReady ? (
                 <>
+                  {saved && !active && (
+                    <button
+                      type="button"
+                      className={optionClass}
+                      onClick={() =>
+                        void start(
+                          saved.position,
+                          saved.continuous,
+                          saved.offset
+                        )
+                      }
+                    >
+                      Kontynuuj odsłuch · {unit.toLowerCase()} {saved.position}
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={selectedPosition === null}
                     className={optionClass}
                     onClick={() =>
                       selectedPosition !== null &&
-                      void start(selectedPosition, selectedPosition)
+                      void start(selectedPosition, false)
                     }
                   >
                     {unit === 'Strona'
@@ -1385,7 +1535,7 @@ export function LocalAudiobook({
                     <button
                       type="button"
                       className={optionClass}
-                      onClick={() => void start(selectedPosition, total)}
+                      onClick={() => void start(selectedPosition, true)}
                     >
                       {unit === 'Strona'
                         ? 'Słuchaj od tej strony do końca'
@@ -1396,7 +1546,7 @@ export function LocalAudiobook({
                     type="button"
                     disabled={total === 0}
                     className={optionClass}
-                    onClick={() => void start(1, total)}
+                    onClick={() => void start(1, true)}
                   >
                     Słuchaj całej książki (od początku)
                   </button>
@@ -1455,11 +1605,14 @@ export function LocalAudiobook({
         toast={
           !open && errorMessage
             ? { id, kind: 'error', text: errorMessage }
-            : null
+            : !open && skipped
+              ? { id, kind: 'info', text: skipped }
+              : null
         }
         onDismiss={() => {
           if (status.state === 'error') setStatus({ state: 'idle' });
-          else setProgressError(null);
+          else if (progressError) setProgressError(null);
+          else setSkipped(null);
         }}
       />
     </fieldset>

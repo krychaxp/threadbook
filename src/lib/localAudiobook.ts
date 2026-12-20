@@ -33,6 +33,8 @@ export interface AudiobookTextRange {
 export interface AudiobookChunk extends AudiobookTextRange {
   text: string;
   position: number;
+  pauseMs?: number;
+  continues?: boolean;
 }
 
 function splitAudiobookText(text: string) {
@@ -64,7 +66,14 @@ function splitAudiobookText(text: string) {
   const mergedSegments: Array<{ segment: string; index: number }> = [];
   for (const current of rawSegments) {
     const previous = mergedSegments[mergedSegments.length - 1];
-    if (previous && endsWithAbbreviation(previous.segment)) {
+    if (
+      previous &&
+      endsWithAbbreviation(previous.segment) &&
+      !(
+        /\b(?:zł|gr|itd|itp)\.$/iu.test(previous.segment.trimEnd()) &&
+        /^\p{Lu}/u.test(current.segment)
+      )
+    ) {
       previous.segment += current.segment;
     } else {
       mergedSegments.push({ ...current });
@@ -86,6 +95,37 @@ export function splitPositionChunks(
   return splitAudiobookText(text)
     .filter((chunk) => /[\p{L}\p{N}]/u.test(chunk.text))
     .map((chunk) => ({ ...chunk, position }));
+}
+
+// PDF layout uses two newlines for paragraphs and three after a heading.
+// Retain offsets in the original text so taps and highlights agree.
+export function playbackChunks(text: string, position: number) {
+  const chunks: AudiobookChunk[] = [];
+  for (const block of text.matchAll(/([\s\S]+?)(\n{2,}|$)/gu)) {
+    const parts = splitPositionChunks(block[1], position);
+    for (const part of parts) {
+      part.start += block.index;
+      part.end += block.index;
+      chunks.push(part);
+    }
+    const last = parts.at(-1);
+    if (last && block[2]) last.pauseMs = block[2].length >= 3 ? 180 : 310;
+  }
+  return chunks;
+}
+
+export function joinPageBoundary(last: AudiobookChunk, nextText: string) {
+  // Keep the ranges on their own pages. Carry a split word over to the
+  // next utterance, and avoid a sentence-ending cadence at a soft break.
+  if (
+    !/^\p{Ll}/u.test(nextText.trimStart()) ||
+    /[.!?…][”»)]?$/u.test(last.text)
+  )
+    return '';
+  const split = last.text.match(/\s(\p{L}+)-$/u);
+  if (split) last.text = last.text.slice(0, split.index);
+  last.continues = true;
+  return split?.[1] ?? '';
 }
 
 export async function* audiobookChunks(
