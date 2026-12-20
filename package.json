@@ -28,7 +28,7 @@
     "test:visual:report": "playwright show-report"
   },
   "dependencies": {
-    "@next/third-parties": "16.5.2",
+    "@next/third-parties": "16.5.3",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "@t3-oss/env-nextjs": "^0.13.11",
@@ -36,7 +36,7 @@
     "@vercel/speed-insights": "^2.1.1",
     "jszip": "^3.10.2",
     "lucide-react": "^1.83.0",
-    "next": "^16.5.2",
+    "next": "^16.5.3",
     "onnxruntime-web": "1.24.3",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
@@ -55,7 +55,7 @@
     "jsdom": "^31.0.1",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
-    "postcss": "^8.5.34",
+    "postcss": "^8.5.35",
     "supabase": "3.5.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
