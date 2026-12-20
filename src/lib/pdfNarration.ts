@@ -1,6 +1,10 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 
 type Content = Awaited<ReturnType<PDFPageProxy['getTextContent']>>;
+type NarrationViewport = Pick<
+  ReturnType<PDFPageProxy['getViewport']>,
+  'width' | 'height' | 'userUnit' | 'convertToViewportPoint'
+>;
 type Piece = {
   index: number;
   text: string;
@@ -14,21 +18,25 @@ type Sheet = { lines: Line[]; width: number; height: number };
 type Run = { index: number; start: number; end: number };
 
 // Use PDF.js text-div indices even when whitespace or marginalia are omitted.
-export function pdfLines(content: Content, view: number[]): Sheet {
+export function pdfLines(content: Content, viewport: NarrationViewport): Sheet {
   const pieces: Piece[] = [];
   let index = 0;
   for (const item of content.items) {
     if (!('str' in item)) continue;
     const i = index++;
     if (!item.str.trim()) continue;
-    const x = item.transform[4] - view[0];
+    // Match the displayed page, including its rotation and crop box.
+    const [x, y] = viewport.convertToViewportPoint(
+      item.transform[4],
+      item.transform[5]
+    );
     pieces.push({
       index: i,
       text: item.str,
       x,
-      right: x + item.width,
-      y: view[3] - item.transform[5],
-      height: Math.max(1, item.height),
+      right: x + item.width * viewport.userUnit,
+      y,
+      height: Math.max(1, item.height * viewport.userUnit),
     });
   }
   pieces.sort((a, b) => a.y - b.y || a.x - b.x);
@@ -55,7 +63,7 @@ export function pdfLines(content: Content, view: number[]): Sheet {
       }
     }
   }
-  return { lines, width: view[2] - view[0], height: view[3] - view[1] };
+  return { lines, width: viewport.width, height: viewport.height };
 }
 
 function margin(line: Line, sheet: Sheet) {
@@ -190,7 +198,9 @@ function sheetFor(doc: PDFDocumentProxy, n: number) {
   if (existing) return existing;
   const pending = doc
     .getPage(n)
-    .then(async (page) => pdfLines(await page.getTextContent(), page.view));
+    .then(async (page) =>
+      pdfLines(await page.getTextContent(), page.getViewport({ scale: 1 }))
+    );
   pages.set(n, pending);
   if (pages.size > 8) pages.delete(pages.keys().next().value!);
   void pending.catch(() => {

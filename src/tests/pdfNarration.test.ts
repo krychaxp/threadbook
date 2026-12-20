@@ -25,7 +25,12 @@ function page(rows: Row[]) {
         fontName: 'regular',
       })),
     },
-    [0, 0, 600, 800]
+    {
+      width: 600,
+      height: 800,
+      userUnit: 1,
+      convertToViewportPoint: (x, y) => [x, 800 - y],
+    }
   );
 }
 
