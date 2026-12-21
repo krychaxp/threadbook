@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import dynamic from 'next/dynamic';
 import { useSessionQuery } from '../db/sessionStore';
 import { Bookmark, CheckCircle2, RotateCcw, Sparkles } from 'lucide-react';
 import { db, resetBookProgress, setPostReadStatus } from '../db/database';
@@ -21,10 +22,14 @@ import type {
   ReaderSettings,
 } from '../types/book';
 import { PostCard } from './PostCard';
-import { PageQuizModal } from './PageQuizModal';
 import { LocalAudiobook } from './LocalAudiobook';
 import { BookNavigation } from './BookNavigation';
 import { ReadingProgressBar } from './ReadingProgressBar';
+
+const PageQuizModal = dynamic(
+  () => import('./PageQuizModal').then((m) => m.PageQuizModal),
+  { ssr: false }
+);
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;

@@ -8,6 +8,7 @@ const mockState = vi.hoisted(() => ({
   authChangeHandler: null as
     | ((event: string, session: Session | null) => void)
     | null,
+  getBrowserClient: vi.fn(),
   getUser: vi.fn(),
   getClaims: vi.fn(),
 }));
@@ -25,19 +26,22 @@ vi.mock('@/lib/supabase/config', () => ({
 }));
 
 vi.mock('@/lib/supabase/client', () => ({
-  getSupabaseBrowserClient: () => ({
-    auth: {
-      getSession: async () => ({ data: { session: null } }),
-      getUser: mockState.getUser,
-      getClaims: mockState.getClaims,
-      onAuthStateChange: (
-        handler: (event: string, session: Session | null) => void
-      ) => {
-        mockState.authChangeHandler = handler;
-        return { data: { subscription: { unsubscribe: () => {} } } };
+  getSupabaseBrowserClient: () => {
+    mockState.getBrowserClient();
+    return {
+      auth: {
+        getSession: async () => ({ data: { session: null } }),
+        getUser: mockState.getUser,
+        getClaims: mockState.getClaims,
+        onAuthStateChange: (
+          handler: (event: string, session: Session | null) => void
+        ) => {
+          mockState.authChangeHandler = handler;
+          return { data: { subscription: { unsubscribe: () => {} } } };
+        },
       },
-    },
-  }),
+    };
+  },
 }));
 
 vi.mock('@supabase/ssr', () => ({
@@ -105,8 +109,10 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   mockState.authChangeHandler = null;
+  mockState.getBrowserClient.mockReset();
   mockState.getUser.mockReset();
   mockState.getClaims.mockReset();
+  document.cookie = 'sb-example-auth-token=; max-age=0; path=/';
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -115,6 +121,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  document.cookie = 'sb-example-auth-token=; max-age=0; path=/';
   vi.unstubAllGlobals();
 });
 
@@ -137,7 +144,54 @@ describe('Auth security & race-condition regressions', () => {
     expect(response.headers.get('pragma')).toBe('no-cache');
   });
 
+  it('skips loading the Supabase client for anonymous guests until a session cookie appears', async () => {
+    await act(async () => {
+      root.render(
+        createElement(AuthProvider, null, createElement(Harness, null))
+      );
+    });
+
+    expect(container.textContent).toBe('anonymous');
+    expect(mockState.getBrowserClient).not.toHaveBeenCalled();
+
+    document.cookie = 'sb-example-auth-token=session; path=/';
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(mockState.getBrowserClient).toHaveBeenCalledTimes(1);
+    expect(mockState.authChangeHandler).not.toBeNull();
+  });
+
+  it('retries cookie-triggered Supabase connection after a transient load failure', async () => {
+    mockState.getBrowserClient.mockImplementationOnce(() => {
+      throw new Error('Chunk load failed');
+    });
+
+    await act(async () => {
+      root.render(
+        createElement(AuthProvider, null, createElement(Harness, null))
+      );
+    });
+
+    document.cookie = 'sb-example-auth-token=session; path=/';
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(mockState.getBrowserClient).toHaveBeenCalledTimes(1);
+    expect(mockState.authChangeHandler).toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(mockState.getBrowserClient).toHaveBeenCalledTimes(2);
+    expect(mockState.authChangeHandler).not.toBeNull();
+  });
+
   it('ignores delayed getUser() profile resolution after SIGNED_OUT', async () => {
+    document.cookie = 'sb-example-auth-token=session; path=/';
     await act(async () => {
       root.render(
         createElement(AuthProvider, null, createElement(Harness, null))

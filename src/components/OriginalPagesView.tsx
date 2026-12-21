@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import dynamic from 'next/dynamic';
 import { useSessionQuery } from '../db/sessionStore';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
@@ -58,11 +59,18 @@ import type { AudiobookChunk } from '../lib/localAudiobook';
 import { useHasCachedQuiz } from '../lib/quizCache';
 import type { PdfBottomBarActions } from './BottomNav';
 import { OriginalPageCard } from './OriginalPageCard';
-import { PageCommentsModal } from './PageCommentsModal';
-import { PageQuizModal } from './PageQuizModal';
 import { LocalAudiobook, type AudiobookControls } from './LocalAudiobook';
 import { BookNavigation } from './BookNavigation';
 import { ReadingProgressBar } from './ReadingProgressBar';
+
+const PageCommentsModal = dynamic(
+  () => import('./PageCommentsModal').then((m) => m.PageCommentsModal),
+  { ssr: false }
+);
+const PageQuizModal = dynamic(
+  () => import('./PageQuizModal').then((m) => m.PageQuizModal),
+  { ssr: false }
+);
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -228,6 +236,11 @@ export function OriginalPagesView({
   const pdfLoading =
     sourceFile === undefined ||
     (Boolean(sourceKey) && loadedPdf?.sourceKey !== sourceKey);
+
+  useEffect(() => {
+    if (!pdfDoc) return;
+    void import('./PageCommentsModal').catch(() => {});
+  }, [pdfDoc]);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const pageElementsRef = useRef<Map<number, HTMLElement>>(new Map());

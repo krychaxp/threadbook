@@ -6,7 +6,7 @@ import {
   MIN_QUIZ_TEXT_CHARS,
   MIN_RECALL_ANSWER_CHARS,
   normalizeTextForQuiz,
-  RecallEvaluationSchema,
+  parseRecallEvaluation,
   type RecallAudioPayload,
   type RecallEvaluation,
 } from './quizTypes';
@@ -39,10 +39,10 @@ export function getCachedQuiz(targetId: string): RecallEvaluation | null {
     );
     if (!raw) return null;
     const parsedJson: unknown = JSON.parse(raw);
-    const validated = RecallEvaluationSchema.safeParse(parsedJson);
-    if (!validated.success) return null;
-    memoryQuizCache.set(targetId, validated.data);
-    return validated.data;
+    const validated = parseRecallEvaluation(parsedJson);
+    if (!validated) return null;
+    memoryQuizCache.set(targetId, validated);
+    return validated;
   } catch {
     return null;
   }

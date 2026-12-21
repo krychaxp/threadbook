@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
 import {
   db,
@@ -15,7 +15,6 @@ import {
   markCloudSynced,
   scheduleAccountCacheSync,
 } from '../db/resumeCache';
-import { getSupabaseBrowserClient } from './supabase/client';
 import { getSupabaseConfig } from './supabase/config';
 import { getLocalDateString, isDailyGoalMet } from './streak';
 import type {
@@ -96,9 +95,16 @@ async function cloudTask<T>(
       });
       try {
         assertOnline();
-        const authClient = getSupabaseBrowserClient();
         const config = getSupabaseConfig();
-        if (!authClient || !config)
+        if (!config) throw new Error('Brak konfiguracji połączenia z kontem.');
+        const [{ getSupabaseBrowserClient }, { createClient }] =
+          await Promise.all([
+            import('./supabase/client'),
+            import('@supabase/supabase-js'),
+          ]);
+        assertAccountSession(expected);
+        const authClient = getSupabaseBrowserClient();
+        if (!authClient)
           throw new Error('Brak konfiguracji połączenia z kontem.');
         const { data, error } = await authClient.auth.getSession();
         assertAccountSession(expected);

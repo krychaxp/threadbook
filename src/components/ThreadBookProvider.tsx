@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   batchSessionChanges,
@@ -60,10 +61,17 @@ import type {
   StreakSummary,
 } from '../types/book';
 import { BottomNav, type PdfBottomBarActions } from './BottomNav';
-import { AddBookModal } from './AddBookModal';
-import { InstallAppModal } from './InstallAppModal';
 import { AuthProvider, useAuth } from './AuthProvider';
 import { Toast, type ToastMessage } from './Toast';
+
+const AddBookModal = dynamic(
+  () => import('./AddBookModal').then((m) => m.AddBookModal),
+  { ssr: false }
+);
+const InstallAppModal = dynamic(
+  () => import('./InstallAppModal').then((m) => m.InstallAppModal),
+  { ssr: false }
+);
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -179,6 +187,7 @@ function ThreadBookInner({
   );
 
   const [addBookOpen, setAddBookOpen] = useState(false);
+  const [hasOpenedAddBook, setHasOpenedAddBook] = useState(false);
   const [pdfBarActions, setPdfBarActions] =
     useState<PdfBottomBarActions | null>(null);
   const [hasBootstrappedCache, setHasBootstrappedCache] = useState(false);
@@ -554,6 +563,7 @@ function ThreadBookInner({
       notify('info', 'Poczekaj na wczytanie biblioteki konta.');
       return;
     }
+    setHasOpenedAddBook(true);
     setAddBookOpen(true);
   }, [userId, authLoading, isOffline, cloudSyncStatus.lastSyncedAt, notify]);
 
@@ -636,16 +646,18 @@ function ThreadBookInner({
           }}
         />
 
-        <AddBookModal
-          key={userId ?? 'guest'}
-          open={addBookOpen && !authLoading}
-          quota={quota}
-          onClose={() => setAddBookOpen(false)}
-          onOpenBook={openBook}
-          onNotify={notify}
-        />
+        {hasOpenedAddBook && !authLoading && (
+          <AddBookModal
+            key={userId ?? 'guest'}
+            open={addBookOpen}
+            quota={quota}
+            onClose={() => setAddBookOpen(false)}
+            onOpenBook={openBook}
+            onNotify={notify}
+          />
+        )}
 
-        <InstallAppModal open={iosGuideOpen} onClose={closeIosGuide} />
+        {iosGuideOpen && <InstallAppModal open onClose={closeIosGuide} />}
 
         <Toast toast={toast} onDismiss={onDismissToast} />
       </div>
