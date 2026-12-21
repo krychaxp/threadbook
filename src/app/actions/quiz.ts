@@ -3,13 +3,12 @@
 import { claimRequestQuota } from '@/lib/requestQuota';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { env } from '@/utils/env';
+import { RecallFeedbackSchema, RecallRequestSchema } from '@/lib/quizSchemas';
 import {
   MAX_CONTEXT_TEXT_CHARS,
   MAX_CURRENT_TEXT_CHARS,
   normalizeAudioDataUrl,
   normalizeTextForQuiz,
-  RecallFeedbackSchema,
-  RecallRequestSchema,
   type RecallEvaluation,
   type RecallFeedback,
   type RecallRequestPayload,

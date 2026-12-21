@@ -11,18 +11,42 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
-import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   setAccountSession,
   getAccountSession,
   isGuestHydrated,
 } from '../db/sessionStore';
 import { restoreGuestLibrary } from '../db/guestStore';
-import { clearAccountCache } from '../db/resumeCache';
+import { clearAccountCache, readResumeMeta } from '../db/resumeCache';
 import { purgeLegacyStorage } from '../lib/legacyStorage';
 import { unsubscribeCurrentDeviceFromPush } from '../lib/pushClient';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import type { ToastMessage } from './Toast';
+
+const SUPABASE_AUTH_COOKIE_RE =
+  /(?:^|;\s*)sb-[a-zA-Z0-9-]+-auth-token(?:\.\d+)?=[^;]+/;
+
+function hasSupabaseAuthCookie(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    SUPABASE_AUTH_COOKIE_RE.test(document.cookie)
+  );
+}
+
+function shouldLoadSupabaseClient(): boolean {
+  if (hasSupabaseAuthCookie()) return true;
+  if (readResumeMeta()?.ownerMode === 'account') return true;
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('auth') || params.has('auth_error')) return true;
+  }
+  return false;
+}
+
+async function loadSupabaseBrowserClient() {
+  const { getSupabaseBrowserClient } = await import('@/lib/supabase/client');
+  return getSupabaseBrowserClient();
+}
 
 export interface AuthContextValue {
   user: User | null;
@@ -93,13 +117,15 @@ export function AuthProvider({ children, onNotify }: AuthProviderProps) {
   const [actionPending, setActionPending] = useState(false);
 
   useEffect(() => {
-    const supabase = getSupabaseBrowserClient();
     let active = true;
     let authVersion = 0;
+    let supabaseConnected = false;
+    let unsubscribeAuth: (() => void) | null = null;
 
     void purgeLegacyStorage().catch(() => {});
 
     const syncFromSession = async (
+      supabase: SupabaseClient | null,
       session: Session | null,
       version = ++authVersion
     ) => {
@@ -132,27 +158,42 @@ export function AuthProvider({ children, onNotify }: AuthProviderProps) {
       setLoading(false);
     };
 
-    if (!supabase) {
-      void syncFromSession(null).catch((error) => {
-        if (!active) return;
-        onNotify?.(
-          'error',
-          error instanceof Error
-            ? error.message
-            : 'Nie udało się wczytać lokalnej biblioteki.'
-        );
-        setLoading(false);
-      });
-      return () => {
-        active = false;
-      };
-    }
+    const connectSupabase = async () => {
+      if (supabaseConnected || !active) return;
+      supabaseConnected = true;
 
-    const initialVersion = ++authVersion;
-    void supabase.auth
-      .getSession()
-      .then(({ data }) => syncFromSession(data.session, initialVersion))
-      .catch(async (error) => {
+      const initialVersion = ++authVersion;
+      try {
+        const supabase = await loadSupabaseBrowserClient();
+        if (!active) return;
+        if (!supabase) {
+          await syncFromSession(null, null, initialVersion);
+          return;
+        }
+
+        const {
+          data: { subscription },
+        } = supabase.auth.onAuthStateChange((_event, session) => {
+          if (!session) {
+            setUser(null);
+          }
+          void syncFromSession(supabase, session).catch((error) => {
+            if (active) {
+              setLoading(false);
+              onNotify?.(
+                'error',
+                error instanceof Error
+                  ? error.message
+                  : 'Nie udało się wczytać konta.'
+              );
+            }
+          });
+        });
+        unsubscribeAuth = () => subscription.unsubscribe();
+
+        const { data } = await supabase.auth.getSession();
+        await syncFromSession(supabase, data.session, initialVersion);
+      } catch (error) {
         if (!active || initialVersion !== authVersion) return;
         if (getAccountSession() !== null) {
           await clearAccountCache().catch(() => {});
@@ -169,32 +210,65 @@ export function AuthProvider({ children, onNotify }: AuthProviderProps) {
             : 'Nie udało się przygotować biblioteki. Odśwież stronę.'
         );
         setLoading(false);
-      });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        setUser(null);
       }
-      void syncFromSession(session).catch((error) => {
-        if (active) {
-          setLoading(false);
-          onNotify?.(
-            'error',
-            error instanceof Error
-              ? error.message
-              : 'Nie udało się wczytać konta.'
-          );
-        }
+    };
+
+    if (!isConfigured) {
+      void syncFromSession(null, null).catch((error) => {
+        if (!active) return;
+        onNotify?.(
+          'error',
+          error instanceof Error
+            ? error.message
+            : 'Nie udało się wczytać lokalnej biblioteki.'
+        );
+        setLoading(false);
       });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (shouldLoadSupabaseClient()) {
+      void connectSupabase();
+      return () => {
+        active = false;
+        unsubscribeAuth?.();
+      };
+    }
+
+    // Local-first guest fast path: skip downloading Supabase SDK until a session cookie appears.
+    void syncFromSession(null, null).catch((error) => {
+      if (!active) return;
+      onNotify?.(
+        'error',
+        error instanceof Error
+          ? error.message
+          : 'Nie udało się wczytać lokalnej biblioteki.'
+      );
+      setLoading(false);
     });
+
+    const checkForSessionCookie = () => {
+      if (!supabaseConnected && hasSupabaseAuthCookie()) {
+        void connectSupabase();
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkForSessionCookie();
+      }
+    };
+    window.addEventListener('focus', checkForSessionCookie);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       active = false;
-      subscription.unsubscribe();
+      window.removeEventListener('focus', checkForSessionCookie);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      unsubscribeAuth?.();
     };
-  }, [onNotify]);
+  }, [isConfigured, onNotify]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -216,8 +290,7 @@ export function AuthProvider({ children, onNotify }: AuthProviderProps) {
   }, [pathname, onNotify]);
 
   const signInWithGoogle = useCallback(async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
+    if (!isConfigured) {
       onNotify?.('error', 'Logowanie przez Google nie jest skonfigurowane.');
       return;
     }
@@ -232,6 +305,12 @@ export function AuthProvider({ children, onNotify }: AuthProviderProps) {
 
     setActionPending(true);
     try {
+      const supabase = await loadSupabaseBrowserClient();
+      if (!supabase) {
+        onNotify?.('error', 'Logowanie przez Google nie jest skonfigurowane.');
+        setActionPending(false);
+        return;
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -254,14 +333,13 @@ export function AuthProvider({ children, onNotify }: AuthProviderProps) {
       );
       setActionPending(false);
     }
-  }, [onNotify]);
+  }, [isConfigured, onNotify]);
 
   const signOut = useCallback(async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return;
-
     setActionPending(true);
     try {
+      const supabase = await loadSupabaseBrowserClient();
+      if (!supabase) return;
       await unsubscribeCurrentDeviceFromPush().catch(() => {});
       const { error } = await supabase.auth.signOut();
       if (error) {

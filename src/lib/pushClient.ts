@@ -1,6 +1,5 @@
 'use client';
 
-import { env } from '@/utils/env';
 import { PUSH_SW_PATH } from './legacyStorage';
 
 export type PushSupportState =
@@ -10,11 +9,7 @@ export type PushSupportState =
   | 'unconfigured';
 
 export function getVapidPublicKey(): string | null {
-  const raw =
-    process.env.NODE_ENV === 'test'
-      ? process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
-      : env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const trimmed = raw?.trim();
+  const trimmed = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
   return trimmed && trimmed.length > 0 ? trimmed : null;
 }
 

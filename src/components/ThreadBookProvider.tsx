@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   batchSessionChanges,
@@ -60,10 +61,17 @@ import type {
   StreakSummary,
 } from '../types/book';
 import { BottomNav, type PdfBottomBarActions } from './BottomNav';
-import { AddBookModal } from './AddBookModal';
-import { InstallAppModal } from './InstallAppModal';
 import { AuthProvider, useAuth } from './AuthProvider';
 import { Toast, type ToastMessage } from './Toast';
+
+const AddBookModal = dynamic(
+  () => import('./AddBookModal').then((m) => m.AddBookModal),
+  { ssr: false }
+);
+const InstallAppModal = dynamic(
+  () => import('./InstallAppModal').then((m) => m.InstallAppModal),
+  { ssr: false }
+);
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -636,16 +644,18 @@ function ThreadBookInner({
           }}
         />
 
-        <AddBookModal
-          key={userId ?? 'guest'}
-          open={addBookOpen && !authLoading}
-          quota={quota}
-          onClose={() => setAddBookOpen(false)}
-          onOpenBook={openBook}
-          onNotify={notify}
-        />
+        {addBookOpen && !authLoading && (
+          <AddBookModal
+            key={userId ?? 'guest'}
+            open
+            quota={quota}
+            onClose={() => setAddBookOpen(false)}
+            onOpenBook={openBook}
+            onNotify={notify}
+          />
+        )}
 
-        <InstallAppModal open={iosGuideOpen} onClose={closeIosGuide} />
+        {iosGuideOpen && <InstallAppModal open onClose={closeIosGuide} />}
 
         <Toast toast={toast} onDismiss={onDismissToast} />
       </div>

@@ -87,6 +87,7 @@ export function BottomNav({
         <div className="mx-auto grid min-h-16 max-w-2xl grid-cols-5 items-center gap-0.5 px-1.5">
           <Link
             href="/#library"
+            prefetch={false}
             onClick={(event) => followLink(event, onHome)}
             aria-label="Główna"
             title="Biblioteka"
@@ -204,6 +205,7 @@ export function BottomNav({
 
           <Link
             href="/profile"
+            prefetch={false}
             onClick={(event) => followLink(event, onOpenProfile)}
             aria-label="Profil, ustawienia i filtry"
             title="Profil i ustawienia"
@@ -242,6 +244,7 @@ export function BottomNav({
       >
         <Link
           href="/#library"
+          prefetch={false}
           onClick={(event) => followLink(event, onHome)}
           aria-current={
             isLibrary && !isProfile && !addBookOpen ? 'page' : undefined
@@ -270,6 +273,7 @@ export function BottomNav({
         )}
         <Link
           href="/profile"
+          prefetch={false}
           onClick={(event) => followLink(event, onOpenProfile)}
           aria-label="Profil, ustawienia i filtry"
           aria-current={isProfile ? 'page' : undefined}
