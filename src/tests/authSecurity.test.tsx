@@ -163,6 +163,33 @@ describe('Auth security & race-condition regressions', () => {
     expect(mockState.authChangeHandler).not.toBeNull();
   });
 
+  it('retries cookie-triggered Supabase connection after a transient load failure', async () => {
+    mockState.getBrowserClient.mockImplementationOnce(() => {
+      throw new Error('Chunk load failed');
+    });
+
+    await act(async () => {
+      root.render(
+        createElement(AuthProvider, null, createElement(Harness, null))
+      );
+    });
+
+    document.cookie = 'sb-example-auth-token=session; path=/';
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(mockState.getBrowserClient).toHaveBeenCalledTimes(1);
+    expect(mockState.authChangeHandler).toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(mockState.getBrowserClient).toHaveBeenCalledTimes(2);
+    expect(mockState.authChangeHandler).not.toBeNull();
+  });
+
   it('ignores delayed getUser() profile resolution after SIGNED_OUT', async () => {
     document.cookie = 'sb-example-auth-token=session; path=/';
     await act(async () => {

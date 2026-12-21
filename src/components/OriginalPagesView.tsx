@@ -237,6 +237,11 @@ export function OriginalPagesView({
     sourceFile === undefined ||
     (Boolean(sourceKey) && loadedPdf?.sourceKey !== sourceKey);
 
+  useEffect(() => {
+    if (!pdfDoc) return;
+    void import('./PageCommentsModal').catch(() => {});
+  }, [pdfDoc]);
+
   const scrollerRef = useRef<HTMLDivElement>(null);
   const pageElementsRef = useRef<Map<number, HTMLElement>>(new Map());
   const autoResumedBookRef = useRef<string | null>(null);

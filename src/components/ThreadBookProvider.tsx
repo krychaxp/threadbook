@@ -187,6 +187,7 @@ function ThreadBookInner({
   );
 
   const [addBookOpen, setAddBookOpen] = useState(false);
+  const [hasOpenedAddBook, setHasOpenedAddBook] = useState(false);
   const [pdfBarActions, setPdfBarActions] =
     useState<PdfBottomBarActions | null>(null);
   const [hasBootstrappedCache, setHasBootstrappedCache] = useState(false);
@@ -562,6 +563,7 @@ function ThreadBookInner({
       notify('info', 'Poczekaj na wczytanie biblioteki konta.');
       return;
     }
+    setHasOpenedAddBook(true);
     setAddBookOpen(true);
   }, [userId, authLoading, isOffline, cloudSyncStatus.lastSyncedAt, notify]);
 
@@ -644,10 +646,10 @@ function ThreadBookInner({
           }}
         />
 
-        {addBookOpen && !authLoading && (
+        {hasOpenedAddBook && !authLoading && (
           <AddBookModal
             key={userId ?? 'guest'}
-            open
+            open={addBookOpen}
             quota={quota}
             onClose={() => setAddBookOpen(false)}
             onOpenBook={openBook}

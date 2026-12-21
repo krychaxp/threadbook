@@ -33,12 +33,26 @@ describe('security headers', () => {
     const csp = buildContentSecurityPolicy({
       upgradeInsecureRequests: false,
       allowLocalConnect: true,
+      allowUnsafeEval: false,
       supabaseOrigin: 'https://custom-supabase.example.com',
     });
 
     expect(csp).not.toContain('upgrade-insecure-requests');
+    expect(csp).not.toContain("'unsafe-eval'");
     expect(csp).toContain('http://127.0.0.1:*');
     expect(csp).toContain('https://custom-supabase.example.com');
+  });
+
+  it('allows unsafe-eval only when explicitly enabled for development Fast Refresh', () => {
+    const devCsp = buildContentSecurityPolicy({
+      upgradeInsecureRequests: false,
+      allowLocalConnect: true,
+      allowUnsafeEval: true,
+      supabaseOrigin: null,
+    });
+
+    expect(devCsp).toContain("'unsafe-eval'");
+    expect(devCsp).toContain("'wasm-unsafe-eval'");
   });
 
   it('allows self microphone for voice recall and blocks sensitive sensors in Permissions-Policy', () => {

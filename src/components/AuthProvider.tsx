@@ -163,6 +163,7 @@ export function AuthProvider({ children, onNotify }: AuthProviderProps) {
       supabaseConnected = true;
 
       const initialVersion = ++authVersion;
+      let subscribed = false;
       try {
         const supabase = await loadSupabaseBrowserClient();
         if (!active) return;
@@ -190,10 +191,14 @@ export function AuthProvider({ children, onNotify }: AuthProviderProps) {
           });
         });
         unsubscribeAuth = () => subscription.unsubscribe();
+        subscribed = true;
 
         const { data } = await supabase.auth.getSession();
         await syncFromSession(supabase, data.session, initialVersion);
       } catch (error) {
+        if (!subscribed) {
+          supabaseConnected = false;
+        }
         if (!active || initialVersion !== authVersion) return;
         if (getAccountSession() !== null) {
           await clearAccountCache().catch(() => {});
