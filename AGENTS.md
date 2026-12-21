@@ -28,6 +28,15 @@ After making code changes, run:
 pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run test
 ```
 
+### Testing and Regression Prevention
+
+- Add or update tests for changes in observable behavior and refactors that put existing behavior at risk. For a reproducible bug, where practical, show the regression test failing before the fix and passing afterward.
+- Use Vitest for logic and integration tests and Playwright for critical user flows. Prefer observable results and isolate external services from browser tests.
+- Change test expectations or visual references only when the intended behavior changes or the test itself is wrong. Review the diff before accepting a new reference.
+- Run checks relevant to the change, including the build when it affects compilation or startup. Verify startup or navigation changes in a running app. Report failed and skipped checks.
+
+Run `pnpm exec playwright install chromium` once and use `pnpm test:e2e` to run the browser flows. They use the same isolated Next.js build and desktop and mobile Chromium projects as the visual suite.
+
 ## Visual Regression Tests
 
 Any change touching UI, CSS, layout, themes, modals, navigation, or reader rendering (`src/components/`, `src/app/`, `src/app/globals.css`) **must** be verified with Playwright visual regression tests:

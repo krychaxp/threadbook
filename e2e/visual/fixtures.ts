@@ -28,7 +28,7 @@ export const VISUAL_BOOKS = {
 
 let cachedPdfBytes: number[] | null = null;
 
-async function getDeterministicPdfBytes(): Promise<number[]> {
+export async function getDeterministicPdfBytes(): Promise<number[]> {
   if (cachedPdfBytes) return cachedPdfBytes;
 
   const pdfDoc = await PDFDocument.create();
