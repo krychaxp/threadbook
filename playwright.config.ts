@@ -1,7 +1,15 @@
+import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 3100;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+const parsedWorkers = Number(process.env.PLAYWRIGHT_WORKERS);
+const defaultWorkers =
+  Number.isInteger(parsedWorkers) && parsedWorkers > 0 ? parsedWorkers : 2;
+const skipBuild =
+  process.env.PLAYWRIGHT_SKIP_BUILD === '1' &&
+  existsSync('.next-visual/BUILD_ID');
+const reuseExistingServer = process.env.PLAYWRIGHT_REUSE_SERVER === '1';
 
 export default defineConfig({
   testDir: './e2e',
@@ -10,7 +18,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 2 : undefined,
+  workers: defaultWorkers,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: BASE_URL,
@@ -51,9 +59,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm run copy:reader-assets && pnpm exec next build && pnpm exec next start -H 127.0.0.1 -p ${PORT}`,
+    command: skipBuild
+      ? `pnpm exec next start -H 127.0.0.1 -p ${PORT}`
+      : `pnpm run copy:reader-assets && pnpm exec next build && pnpm exec next start -H 127.0.0.1 -p ${PORT}`,
     url: BASE_URL,
-    reuseExistingServer: false,
+    reuseExistingServer,
     timeout: 180_000,
     env: {
       ...process.env,
