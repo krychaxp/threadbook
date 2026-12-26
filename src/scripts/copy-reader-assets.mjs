@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -9,7 +9,10 @@ function copyIfChanged(src, dest) {
   const srcStat = statSync(src);
   try {
     const destStat = statSync(dest);
-    if (destStat.size === srcStat.size && destStat.mtimeMs >= srcStat.mtimeMs) {
+    if (
+      destStat.size === srcStat.size &&
+      readFileSync(src).equals(readFileSync(dest))
+    ) {
       return;
     }
   } catch {
