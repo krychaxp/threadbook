@@ -1,6 +1,6 @@
 export const WILGA_CACHE = 'threadbook-wilga-v1';
 
-export const WILGA_REVISION = '21dc156d4550354d88b2d47da02da6f18b86a87c';
+const WILGA_REVISION = '21dc156d4550354d88b2d47da02da6f18b86a87c';
 
 export const WILGA_VOICES = {
   dorota: {
@@ -43,7 +43,7 @@ export function isWilgaVoice(value: string | null): value is WilgaVoice {
 
 const wilgaRoot = `https://huggingface.co/lion-ai/wilga/resolve/${WILGA_REVISION}`;
 
-export const WILGA_ASSET_BYTES = {
+const WILGA_ASSET_BYTES = {
   model: 24_195_735,
   config: 1_034,
   frontend: 4_290_410,

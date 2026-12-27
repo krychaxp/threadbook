@@ -145,32 +145,6 @@ export interface PdfExtractedPage {
   chapterHint?: string;
 }
 
-export interface ProgressExportPayload {
-  version: 1;
-  app: 'ThreadBook';
-  exportedAt: string;
-  settings?: Partial<Omit<ReaderSettings, 'id'>>;
-  books: Array<{
-    bookId: string;
-    fileHash: string;
-    title: string;
-    author: string;
-    format: BookFormat;
-    totalPosts: number;
-    lastReadAt: number;
-    readIndices: number[];
-    bookmarkedIndices: number[];
-    originalReadPages?: number[];
-    originalBookmarkedPages?: number[];
-    notes: Array<{
-      postIndex: number;
-      text: string;
-      createdAt: number;
-      updatedAt: number;
-    }>;
-  }>;
-}
-
 export type BookImportErrorCode =
   | 'UNSUPPORTED_FORMAT'
   | 'SCANNED_PDF'

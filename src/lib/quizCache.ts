@@ -21,7 +21,7 @@ function emitQuizCacheChange(): void {
   }
 }
 
-export function subscribeQuizCache(listener: () => void): () => void {
+function subscribeQuizCache(listener: () => void): () => void {
   quizListeners.add(listener);
   return () => {
     quizListeners.delete(listener);
@@ -48,7 +48,7 @@ export function getCachedQuiz(targetId: string): RecallEvaluation | null {
   }
 }
 
-export function hasCachedQuiz(targetId: string): boolean {
+function hasCachedQuiz(targetId: string): boolean {
   if (!targetId) return false;
   return getCachedQuiz(targetId) !== null;
 }

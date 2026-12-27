@@ -1,4 +1,4 @@
-export interface AudiobookTimelineSegment {
+interface AudiobookTimelineSegment {
   startFraction: number;
   endFraction: number;
 }
@@ -13,7 +13,7 @@ export interface TimelineTarget {
   offsetFraction: number;
 }
 
-export const HOLD_BOOST_ZONE_START = 0.65;
+const HOLD_BOOST_ZONE_START = 0.65;
 
 export function clampFraction(value: number): number {
   if (!Number.isFinite(value)) return 0;

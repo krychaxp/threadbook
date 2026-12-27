@@ -29,7 +29,7 @@ import {
   useVoiceRecorder,
 } from '../lib/useVoiceRecorder';
 
-export interface PageQuizTextContext {
+interface PageQuizTextContext {
   previousText?: string;
   currentText: string;
   nextText?: string;

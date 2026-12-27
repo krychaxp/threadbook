@@ -5,7 +5,7 @@ import {
   normalizeTextForQuiz,
 } from './quizTypes';
 
-export function joinPdfText(
+function joinPdfText(
   items: Awaited<ReturnType<PDFPageProxy['getTextContent']>>['items'],
   onRun?: (index: number, start: number, end: number) => void
 ) {
@@ -30,7 +30,7 @@ export function joinPdfText(
   return buffer;
 }
 
-export async function readPdfPageText(
+async function readPdfPageText(
   pdfDoc: PDFDocumentProxy,
   pageNumber: number
 ): Promise<string> {

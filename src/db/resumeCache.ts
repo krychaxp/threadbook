@@ -17,8 +17,8 @@ import type {
 
 export const RESUME_META_KEY = 'threadbook:resume-meta:v1';
 export const RESUME_PREVIEW_KEY = 'threadbook:resume-preview:v1';
-export const GUEST_POSITIONS_KEY = 'threadbook:guest-positions:v1';
-export const ACCOUNT_CACHE_DB_NAME = 'ThreadBookAccountCache';
+const GUEST_POSITIONS_KEY = 'threadbook:guest-positions:v1';
+const ACCOUNT_CACHE_DB_NAME = 'ThreadBookAccountCache';
 
 const ACCOUNT_CACHE_STORES = [
   'meta',
@@ -202,7 +202,7 @@ export function syncResumeMetaSnapshot(
   }
 }
 
-export function clearAccountResumeMeta(): void {
+function clearAccountResumeMeta(): void {
   const existing = readResumeMeta();
   if (existing?.ownerMode === 'account') {
     removeStorageKey(RESUME_META_KEY);
@@ -319,10 +319,6 @@ export function writeResumePagePreview(
     ownerId,
     updatedAt: Date.now(),
   } satisfies ResumePagePreview);
-}
-
-export function clearResumePagePreview(): void {
-  removeStorageKey(RESUME_PREVIEW_KEY);
 }
 
 export function captureCanvasPreview(

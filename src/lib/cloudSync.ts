@@ -35,7 +35,7 @@ function isRealSessionUser(
   );
 }
 
-export type CloudSyncState = 'idle' | 'syncing' | 'synced' | 'error';
+type CloudSyncState = 'idle' | 'syncing' | 'synced' | 'error';
 export interface CloudSyncStatus {
   state: CloudSyncState;
   lastSyncedAt: number | null;
@@ -66,7 +66,7 @@ function publish(expected: AccountSession, next: CloudSyncStatus) {
 let queueAccount: AccountSession | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
-export function assertOnline() {
+function assertOnline() {
   if (typeof navigator !== 'undefined' && !navigator.onLine)
     throw new Error(
       'Brak internetu. Zmiana nie została zapisana. Połącz się z siecią i spróbuj ponownie.'
@@ -154,7 +154,7 @@ async function cloudTask<T>(
   return task;
 }
 
-export function buildStoragePath(
+function buildStoragePath(
   userId: string,
   fileHash: string,
   format: BookFormat

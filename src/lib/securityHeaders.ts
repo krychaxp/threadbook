@@ -11,14 +11,14 @@ function getConfiguredSupabaseOrigin(): string | null {
   }
 }
 
-export interface CspOptions {
+interface CspOptions {
   upgradeInsecureRequests?: boolean;
   allowLocalConnect?: boolean;
   allowUnsafeEval?: boolean;
   supabaseOrigin?: string | null;
 }
 
-export function buildContentSecurityPolicy(options?: CspOptions): string {
+function buildContentSecurityPolicy(options?: CspOptions): string {
   const upgradeInsecureRequests =
     options?.upgradeInsecureRequests ?? isVercelProduction;
   const allowLocalConnect = options?.allowLocalConnect ?? !isVercelProduction;
@@ -81,7 +81,7 @@ export function buildContentSecurityPolicy(options?: CspOptions): string {
   return directives.join('; ');
 }
 
-export const PERMISSIONS_POLICY = [
+const PERMISSIONS_POLICY = [
   'camera=()',
   'microphone=(self)',
   'geolocation=()',

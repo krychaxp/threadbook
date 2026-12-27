@@ -51,7 +51,7 @@ function pickCoverColor(seed: string): string {
   return COVER_COLORS[Math.abs(hash) % COVER_COLORS.length];
 }
 
-export async function computeFileHash(buffer: ArrayBuffer): Promise<string> {
+async function computeFileHash(buffer: ArrayBuffer): Promise<string> {
   if (typeof crypto !== 'undefined' && crypto.subtle) {
     const digest = await crypto.subtle.digest('SHA-256', buffer);
     return Array.from(new Uint8Array(digest))

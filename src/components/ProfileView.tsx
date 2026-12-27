@@ -37,7 +37,7 @@ import type {
   ReaderTheme,
 } from '../types/book';
 
-export interface ProfileAuthProps {
+interface ProfileAuthProps {
   user: User | null;
   loading: boolean;
   actionPending: boolean;
