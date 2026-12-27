@@ -3,7 +3,7 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'ThreadBook — Czytnik Ebooków w Formie Feedu',
+    name: 'ThreadBook - Czytnik Ebooków w Formie Feedu',
     short_name: 'ThreadBook',
     description:
       'Czytaj książki PDF i EPUB w formie wygodnego feedu postów lub oryginalnych stron. Czytaj bez logowania z lokalnym zapisem postępu lub na swoim koncie.',

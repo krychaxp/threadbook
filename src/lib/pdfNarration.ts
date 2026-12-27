@@ -84,6 +84,7 @@ function bodyLines(sheet: Sheet, neighbors: Sheet[]) {
     const edge = margin(line, sheet);
     if (!edge) return true;
     if (
+      // allow-em-dash
       /^(?:[-–—•]\s*)?(?:(?:str(?:ona)?\.?|s\.)\s*)?\d{1,4}(?:\s*(?:\/|z)\s*\d+)?(?:\s*[-–—•])?$/iu.test(
         line.text.trim()
       )

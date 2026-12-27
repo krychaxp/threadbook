@@ -13,9 +13,9 @@ const SITE_URL = getConfiguredSiteOrigin() ?? 'http://localhost:3000';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'ThreadBook — Czytnik ebooków PDF i EPUB w formie feedu',
+  title: 'ThreadBook - Czytnik ebooków PDF i EPUB w formie feedu',
   description:
-    'ThreadBook — czytnik ebooków PDF i EPUB w formie feedu postów (styl Threads / X). Czytaj bez logowania z lokalnym zapisem postępu lub zaloguj się, aby korzystać z chmury.',
+    'ThreadBook - czytnik ebooków PDF i EPUB w formie feedu postów (styl Threads / X). Czytaj bez logowania z lokalnym zapisem postępu lub zaloguj się, aby korzystać z chmury.',
   applicationName: 'ThreadBook',
   robots: {
     index: true,
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
     locale: 'pl_PL',
     siteName: 'ThreadBook',
     url: `${SITE_URL}/`,
-    title: 'ThreadBook — Czytnik ebooków PDF i EPUB w formie feedu',
+    title: 'ThreadBook - Czytnik ebooków PDF i EPUB w formie feedu',
     description:
       'Zamień książki PDF i EPUB w lekki feed postów w stylu Threads i X. Czytaj lokalnie bez logowania lub na swoim koncie w chmurze.',
     images: [
@@ -50,19 +50,19 @@ export const metadata: Metadata = {
         width: 1200,
         height: 630,
         type: 'image/png',
-        alt: 'ThreadBook — czytnik książek PDF i EPUB w formie feedu postów',
+        alt: 'ThreadBook - czytnik książek PDF i EPUB w formie feedu postów',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'ThreadBook — Czytnik ebooków PDF i EPUB w formie feedu',
+    title: 'ThreadBook - Czytnik ebooków PDF i EPUB w formie feedu',
     description:
       'Zamień książki PDF i EPUB w lekki feed postów w stylu Threads i X. Czytaj lokalnie bez logowania lub na swoim koncie w chmurze.',
     images: [
       {
         url: '/og-image.png',
-        alt: 'ThreadBook — czytnik książek PDF i EPUB w formie feedu postów',
+        alt: 'ThreadBook - czytnik książek PDF i EPUB w formie feedu postów',
       },
     ],
   },

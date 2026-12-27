@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { ProfilePageClient } from '@/components/ProfilePageClient';
 
 export const metadata: Metadata = {
-  title: 'Profil — ThreadBook',
+  title: 'Profil - ThreadBook',
   alternates: {
     canonical: '/profile',
   },

@@ -119,6 +119,7 @@ export function splitIntoSentences(paragraph: string): string[] {
     }
 
     const nextChar = text[nextIdx];
+    // allow-em-dash
     const looksLikeSentenceStart = /^[\p{Lu}\d„"«([—–-]/u.test(nextChar);
     if (!looksLikeSentenceStart) {
       i = end;

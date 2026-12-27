@@ -171,8 +171,8 @@ export function NotificationSettingsCard({
         'success',
         nextEnabled
           ? updated.scheduleMode === 'auto'
-            ? `Przypomnienia włączone — automatycznie ok. ${formatHour(updated.effectiveReminderHour)}.`
-            : `Przypomnienia włączone — codziennie o ${formatHour(updated.reminderHour)}.`
+            ? `Przypomnienia włączone - automatycznie ok. ${formatHour(updated.effectiveReminderHour)}.`
+            : `Przypomnienia włączone - codziennie o ${formatHour(updated.reminderHour)}.`
           : 'Przypomnienia o czytaniu wyłączone.'
       );
     } catch (error) {
@@ -237,7 +237,7 @@ export function NotificationSettingsCard({
       onNotify(
         'success',
         nextMode === 'auto'
-          ? `Tryb automatyczny aktywny — obecnie ok. ${formatHour(updated.effectiveReminderHour)}.`
+          ? `Tryb automatyczny aktywny - obecnie ok. ${formatHour(updated.effectiveReminderHour)}.`
           : `Ustawiono stałą godzinę przypomnienia: ${formatHour(updated.reminderHour)}.`
       );
     } catch (error) {
@@ -356,7 +356,7 @@ export function NotificationSettingsCard({
         {!user ? (
           <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
             Twoja seria działa lokalnie, ale codzienne powiadomienia Push
-            wymagają darmowego logowania przez Google — dzięki temu serwer wie,
+            wymagają darmowego logowania przez Google - dzięki temu serwer wie,
             czy udało Ci się już dziś przeczytać stronę.
           </p>
         ) : supportState === 'ios-requires-pwa' ? (
@@ -489,7 +489,7 @@ export function NotificationSettingsCard({
                   ) : (
                     <p>
                       Uczymy się Twojej pory czytania ({prefs.learnedSampleDays}
-                      /{AUTO_REMINDER_MIN_SAMPLES} dni) — na start przypominamy
+                      /{AUTO_REMINDER_MIN_SAMPLES} dni) - na start przypominamy
                       o{' '}
                       <strong className="text-zinc-900 dark:text-zinc-100">
                         {formatHour(prefs.effectiveReminderHour)}

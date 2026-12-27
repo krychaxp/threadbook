@@ -29,7 +29,7 @@ export function StreakCard({
       : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400';
 
   const statusText = streak.todayGoalMet
-    ? 'Cel na dziś zaliczony — świetna robota!'
+    ? 'Cel na dziś zaliczony - świetna robota!'
     : isAtRisk
       ? 'Przeczytaj dziś 1 stronę lub 3 posty, aby nie stracić serii.'
       : streak.todayPostsRead > 0

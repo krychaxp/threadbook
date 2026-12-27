@@ -55,19 +55,19 @@ const VERDICT_STYLES: Record<
   }
 > = {
   strong: {
-    title: 'Świetnie — główny wątek zapamiętany',
+    title: 'Świetnie - główny wątek zapamiętany',
     containerClass:
       'border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100',
     iconClass: 'text-emerald-600 dark:text-emerald-400',
   },
   partial: {
-    title: 'Częściowo — warto uzupełnić kilka rzeczy',
+    title: 'Częściowo - warto uzupełnić kilka rzeczy',
     containerClass:
       'border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100',
     iconClass: 'text-amber-600 dark:text-amber-400',
   },
   missed: {
-    title: 'Główny wątek umknął — zajrzyj jeszcze raz',
+    title: 'Główny wątek umknął - zajrzyj jeszcze raz',
     containerClass:
       'border-red-500/30 bg-red-500/10 text-red-950 dark:text-red-100',
     iconClass: 'text-red-600 dark:text-red-400',
@@ -181,7 +181,7 @@ export function PageQuizModal({
     <Modal
       open
       onClose={onClose}
-      label={`Test — ${title}`}
+      label={`Test - ${title}`}
       labelledBy={headingId}
     >
       {/* Header */}
@@ -195,7 +195,7 @@ export function PageQuizModal({
               id={headingId}
               className="truncate text-sm font-bold text-zinc-900 dark:text-zinc-100"
             >
-              Test — {title}
+              Test - {title}
             </h2>
             <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
               {chapterTitle ? `${bookTitle} • ${chapterTitle}` : bookTitle}
@@ -224,7 +224,7 @@ export function PageQuizModal({
               {questionPrompt}
             </label>
             <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-              Opisz swoimi słowami główny wątek i najważniejsze informacje —
+              Opisz swoimi słowami główny wątek i najważniejsze informacje -
               napisz odpowiedź albo nagraj krótką głosówkę.
             </p>
           </div>
@@ -324,7 +324,7 @@ export function PageQuizModal({
 
             {!recorder.isSupported && (
               <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                Twoja przeglądarka nie obsługuje nagrywania głosu — wpisz
+                Twoja przeglądarka nie obsługuje nagrywania głosu - wpisz
                 odpowiedź w polu powyżej.
               </p>
             )}

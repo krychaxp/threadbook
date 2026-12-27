@@ -402,7 +402,7 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
     });
 
     const testBtn = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Test — sprawdź, co zapamiętałeś ze strony"]'
+      'button[aria-label="Test - sprawdź, co zapamiętałeś ze strony"]'
     );
     expect(testBtn).not.toBeNull();
     expect(testBtn?.textContent?.trim()).toBe('Test');
@@ -603,7 +603,7 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(container.textContent).toContain(
-        'Świetnie — główny wątek zapamiętany'
+        'Świetnie - główny wątek zapamiętany'
       );
       expect(container.textContent).toContain(
         SAMPLE_VOICE_FEEDBACK.transcript!
@@ -746,10 +746,10 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
     });
 
     const pageTestBtn = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Test — sprawdź, co zapamiętałeś ze strony"]'
+      'button[aria-label="Test - sprawdź, co zapamiętałeś ze strony"]'
     )!;
     const postTestBtn = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Test — sprawdź, co zapamiętałeś"]'
+      'button[aria-label="Test - sprawdź, co zapamiętałeś"]'
     )!;
 
     expect(pageTestBtn.dataset.hasQuiz).toBe('false');
@@ -775,10 +775,10 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
     expect(pageTestBtn.dataset.hasQuiz).toBe('true');
     expect(pageTestBtn.innerHTML).toContain('bg-blue-600');
     expect(pageTestBtn.getAttribute('aria-label')).toBe(
-      'Test — zobacz wynik ze strony'
+      'Test - zobacz wynik ze strony'
     );
     expect(postTestBtn.dataset.hasQuiz).toBe('true');
-    expect(postTestBtn.getAttribute('aria-label')).toBe('Test — zobacz wynik');
+    expect(postTestBtn.getAttribute('aria-label')).toBe('Test - zobacz wynik');
     expect(postTestBtn.className).toContain('bg-blue-500/12');
   });
 });
