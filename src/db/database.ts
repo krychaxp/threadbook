@@ -10,7 +10,7 @@ import {
   saveGuestSettings,
   deleteGuestBook,
 } from './guestStore';
-import type { BookViewMode, Note, ReaderSettings } from '../types/book';
+import type { Note, ReaderSettings } from '../types/book';
 export { db, DEFAULT_READER_SETTINGS, getReaderSettings } from './sessionStore';
 
 export async function updateReaderSettings(
@@ -92,12 +92,6 @@ export async function updatePostNote(
 export async function deletePostNote(noteId: string): Promise<void> {
   const note = db.notes.get(noteId);
   if (note) await mutateBook(note.bookId, 'note_delete', { id: noteId });
-}
-export async function setBookPreferredView(
-  bookId: string,
-  preferredView: BookViewMode
-): Promise<void> {
-  await mutateBook(bookId, 'view', { value: preferredView });
 }
 export async function resetBookProgress(bookId: string): Promise<void> {
   await mutateBook(bookId, 'reset');

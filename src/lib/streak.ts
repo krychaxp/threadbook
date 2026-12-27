@@ -52,7 +52,7 @@ function parseDateParts(dateStr: string): Date {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-export function shiftDateString(dateStr: string, deltaDays: number): string {
+function shiftDateString(dateStr: string, deltaDays: number): string {
   const dt = parseDateParts(dateStr);
   dt.setUTCDate(dt.getUTCDate() + deltaDays);
   const y = dt.getUTCFullYear();
@@ -61,10 +61,7 @@ export function shiftDateString(dateStr: string, deltaDays: number): string {
   return `${y}-${m}-${d}`;
 }
 
-export function diffDateStrings(
-  laterDate: string,
-  earlierDate: string
-): number {
+function diffDateStrings(laterDate: string, earlierDate: string): number {
   const msPerDay = 86_400_000;
   return Math.round(
     (parseDateParts(laterDate).getTime() -

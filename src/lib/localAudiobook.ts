@@ -88,10 +88,7 @@ function splitAudiobookText(text: string) {
   );
 }
 
-export function splitPositionChunks(
-  text: string,
-  position: number
-): AudiobookChunk[] {
+function splitPositionChunks(text: string, position: number): AudiobookChunk[] {
   return splitAudiobookText(text)
     .filter((chunk) => /[\p{L}\p{N}]/u.test(chunk.text))
     .map((chunk) => ({ ...chunk, position }));

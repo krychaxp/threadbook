@@ -6,7 +6,7 @@ ThreadBook is a Polish-language, **local-first PDF and EPUB reader** built with 
 
 ### How It Works
 
-- **Storage & Sync:** Guest libraries, source files, reading progress, bookmarks, notes, and streaks live locally in IndexedDB (`src/db/guestStore.ts`, `src/db/database.ts`). Optional Google sign-in via Supabase (`src/lib/supabase/`, `src/lib/cloudSync.ts`, `src/lib/progressSync.ts`) syncs library data and private files across devices.
+- **Storage & Sync:** Guest libraries, source files, reading progress, bookmarks, notes, and streaks live locally in IndexedDB (`src/db/guestStore.ts`, `src/db/database.ts`). Optional Google sign-in via Supabase (`src/lib/supabase/`, `src/lib/cloudSync.ts`) syncs library data and private files across devices.
 - **Reading Modes:**
   - **PDF:** Original page layout rendered with `pdfjs-dist` (`src/components/OriginalPagesView.tsx`, `src/components/OriginalPageCard.tsx`) with client-side compression (`pdf-lib`).
   - **EPUB:** Split into short, feed-style posts (`src/lib/epubParser.ts`, `src/lib/postSplitter.ts`, `src/workers/textPipeline.worker.ts`) displayed in `src/components/FeedView.tsx`.

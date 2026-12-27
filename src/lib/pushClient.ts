@@ -8,7 +8,7 @@ export type PushSupportState =
   | 'unsupported'
   | 'unconfigured';
 
-export function getVapidPublicKey(): string | null {
+function getVapidPublicKey(): string | null {
   const trimmed = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
   return trimmed && trimmed.length > 0 ? trimmed : null;
 }
@@ -49,9 +49,7 @@ export function getPushSupportState(): PushSupportState {
   return hasApis ? 'supported' : 'unsupported';
 }
 
-export function urlBase64ToUint8Array(
-  base64String: string
-): Uint8Array<ArrayBuffer> {
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
   const rawData = window.atob(base64);
@@ -63,7 +61,7 @@ export function urlBase64ToUint8Array(
   return outputArray;
 }
 
-export async function getPushServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+async function getPushServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
   }
@@ -84,7 +82,7 @@ export async function getPushServiceWorkerRegistration(): Promise<ServiceWorkerR
   return null;
 }
 
-export async function ensurePushServiceWorker(): Promise<ServiceWorkerRegistration> {
+async function ensurePushServiceWorker(): Promise<ServiceWorkerRegistration> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     throw new Error('Ta przeglądarka nie obsługuje Service Workerów.');
   }

@@ -299,7 +299,7 @@ function normalizeEdgeLine(line: string): string {
   return line.trim().replace(/\d+/g, '#').replace(/\s+/g, ' ').toLowerCase();
 }
 
-export function isStandalonePageNumber(line: string): boolean {
+function isStandalonePageNumber(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed || trimmed.length > 30) return false;
   return STANDALONE_PAGE_NUM_RE.test(trimmed);
@@ -308,9 +308,7 @@ export function isStandalonePageNumber(line: string): boolean {
 /**
  * Strip repeating headers, footers, and standalone page numbers across multiple pages.
  */
-export function stripHeadersAndFooters(
-  pageLines: VisualLine[][]
-): VisualLine[][] {
+function stripHeadersAndFooters(pageLines: VisualLine[][]): VisualLine[][] {
   const pageCount = pageLines.length;
   if (pageCount === 0) return [];
 
@@ -400,7 +398,7 @@ export function joinLinesWithHyphenation(prev: string, next: string): string {
   return `${trimmedPrev} ${trimmedNext}`;
 }
 
-export function looksLikeChapterHeading(
+function looksLikeChapterHeading(
   line: string,
   meta?: { height?: number; bodyHeight?: number; isBold?: boolean }
 ): boolean {
@@ -449,7 +447,7 @@ function estimateBodyFontHeight(lines: VisualLine[]): number {
 /**
  * Merge cleaned visual lines across pages into paragraphs, preserving typography headings.
  */
-export function mergeLinesIntoParagraphs(lines: VisualLine[]): string[] {
+function mergeLinesIntoParagraphs(lines: VisualLine[]): string[] {
   return mergeLinesWithHeadingMarks(lines).map((item) => item.text);
 }
 
@@ -750,17 +748,4 @@ function splitMarkedParagraphsByHeadings(
   }
 
   return chapters;
-}
-
-export function splitParagraphsByInlineHeadings(
-  paragraphs: string[],
-  fallbackTitle: string
-): ChapterContent[] {
-  return splitMarkedParagraphsByHeadings(
-    paragraphs.map((text) => ({
-      text,
-      isHeading: looksLikeChapterHeading(text),
-    })),
-    fallbackTitle
-  );
 }

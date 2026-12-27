@@ -15,7 +15,7 @@ const ASCII_ENCODER = new TextEncoder();
 
 /** Rewrite through a PDF parser so cross-reference tables, object streams and
  * dictionary entries remain valid. Unsupported color spaces/masks stay intact. */
-export async function compressEmbeddedImages(
+async function compressEmbeddedImages(
   buffer: ArrayBuffer
 ): Promise<ArrayBuffer | null> {
   try {

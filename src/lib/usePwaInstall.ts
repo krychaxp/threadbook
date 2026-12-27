@@ -15,11 +15,7 @@ type NavigatorWithInstall = Navigator & {
   install?: () => Promise<unknown>;
 };
 
-export type PwaInstallMode =
-  | 'web-install'
-  | 'beforeinstallprompt'
-  | 'ios'
-  | null;
+type PwaInstallMode = 'web-install' | 'beforeinstallprompt' | 'ios' | null;
 
 const MOBILE_OR_TABLET_MEDIA_QUERY = '(max-width: 1024px), (pointer: coarse)';
 const STANDALONE_MEDIA_QUERY = '(display-mode: standalone)';

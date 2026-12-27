@@ -12,7 +12,7 @@ import type {
   ReadingActivityDay,
 } from '../../src/types/book';
 
-export const FIXED_NOW = new Date('2026-11-24T12:00:00.000Z');
+const FIXED_NOW = new Date('2026-11-24T12:00:00.000Z');
 const FIXED_TIMESTAMP = FIXED_NOW.getTime();
 
 const GUEST_DATABASE_NAME = 'ThreadBookDB';
