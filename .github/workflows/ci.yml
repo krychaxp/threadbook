@@ -23,6 +23,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          standalone: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '26'
@@ -35,8 +37,35 @@ jobs:
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             nextjs-${{ runner.os }}-
-      - run: pnpm run typecheck
-      - run: pnpm run lint
-      - run: pnpm run format:check
-      - run: pnpm run test
-      - run: pnpm build
+      - name: Run checks, tests, and build in parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm run copy:reader-assets
+
+          # next build runs next typegen + full tsc over tsconfig.json (including tests & e2e),
+          # so run it concurrently with lint, format, and unit tests on the 4-core runner.
+          (pnpm exec next build > /tmp/ci-build.log 2>&1) &
+          pid_build=$!
+          (pnpm run lint > /tmp/ci-lint.log 2>&1) &
+          pid_lint=$!
+          (pnpm run format:check > /tmp/ci-format.log 2>&1) &
+          pid_format=$!
+          (pnpm run test > /tmp/ci-test.log 2>&1) &
+          pid_test=$!
+
+          fail=0
+          for entry in "lint:$pid_lint" "format:$pid_format" "test:$pid_test" "build:$pid_build"; do
+            name="${entry%%:*}"
+            pid="${entry##*:}"
+            if wait "$pid"; then
+              rc=0
+            else
+              rc=$?
+              fail=1
+            fi
+            echo "::group::$name (exit $rc)"
+            cat "/tmp/ci-$name.log"
+            echo "::endgroup::"
+          done
+          exit "$fail"

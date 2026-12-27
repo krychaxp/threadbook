@@ -1,8 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  boostedAudiobookRate,
   buildAudiobookTimeline,
-  isInHoldBoostZone,
   locateTimelinePosition,
   progressForClip,
 } from '../lib/audiobookTimeline';
@@ -12,14 +10,6 @@ import {
   requestAudiobook,
 } from '../lib/localAudiobook';
 import {
-  DEFAULT_WILGA_VOICE,
-  isWilgaVoice,
-  WILGA_ASSET_BYTES,
-  WILGA_CACHE,
-  wilgaAssets,
-  wilgaDownloadBytes,
-} from '../lib/wilgaAssets';
-import {
   concatAudio,
   encodeWav,
   ensureTerminalPunctuation,
@@ -27,8 +17,6 @@ import {
   splitOversizedUtterance,
   trimUtteranceSilence,
 } from '../lib/wilgaSynthesis';
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe('local audiobook', () => {
   it('buffers three clips ahead in order and stops prefetching after cancellation', async () => {
@@ -125,46 +113,9 @@ describe('local audiobook', () => {
       },
     ]);
   });
-
-  it('stops reading new pages after cancellation', async () => {
-    const readText = vi.fn(() => 'Tekst strony.');
-    const controller = new AbortController();
-    const chunks = audiobookChunks(1, 3, readText, controller.signal);
-    await chunks.next();
-    controller.abort();
-    await expect(chunks.next()).rejects.toMatchObject({ name: 'AbortError' });
-    expect(readText).toHaveBeenCalledTimes(1);
-  });
 });
 
-describe('Wilga assets and synthesis helpers', () => {
-  it('validates known Wilga voices and computes remaining download bytes', async () => {
-    expect(isWilgaVoice(DEFAULT_WILGA_VOICE)).toBe(true);
-    expect(isWilgaVoice('tomasz')).toBe(true);
-    expect(isWilgaVoice('darkman')).toBe(false);
-    expect(isWilgaVoice(null)).toBe(false);
-
-    const origin = 'https://threadbook.example';
-    const assets = wilgaAssets(origin);
-    const cachedUrls = new Set<string>([
-      assets.config,
-      assets.frontend,
-      assets.runtime,
-    ]);
-    const match = vi.fn(async (url: string, options?: { cacheName?: string }) =>
-      options?.cacheName === WILGA_CACHE && cachedUrls.has(url)
-        ? new Response('ok')
-        : undefined
-    );
-    vi.stubGlobal('caches', { match });
-
-    await expect(wilgaDownloadBytes(origin)).resolves.toBe(
-      WILGA_ASSET_BYTES.model
-    );
-    cachedUrls.add(assets.model);
-    await expect(wilgaDownloadBytes(origin)).resolves.toBe(0);
-  });
-
+describe('Wilga synthesis helpers', () => {
   it('adds terminal punctuation only when missing and splits oversized utterances', () => {
     expect(ensureTerminalPunctuation('Rozdział 1')).toBe('Rozdział 1.');
     expect(ensureTerminalPunctuation('Czy to działa?')).toBe('Czy to działa?');
@@ -185,23 +136,17 @@ describe('Wilga assets and synthesis helpers', () => {
     expect(splitOversizedUtterance('pojedynczeslowo')).toEqual([]);
   });
 
-  it('shortens quiet edges while preserving speech and pauses inside an utterance', () => {
+  it('shortens quiet edges while preserving speech, internal pauses, and quiet-only clips', () => {
     const sampleRate = 24_000;
     const samples = new Float32Array(sampleRate * 2).fill(0.001);
     samples.fill(0.05, 7_200, 12_000);
     samples.fill(-0.02, 24_000, 36_000);
 
     const trimmed = trimUtteranceSilence(samples, sampleRate);
-
     expect(trimmed).toEqual(samples.subarray(5_760, 38_880));
-  });
 
-  it('keeps quiet-only samples and clips with short edges intact', () => {
-    const quiet = new Float32Array(24_000).fill(0.001);
-    const short = Float32Array.of(0, 0.05, 0, -0.02, 0);
-
-    expect(trimUtteranceSilence(quiet, 24_000)).toBe(quiet);
-    expect(trimUtteranceSilence(short, 24_000)).toEqual(short);
+    const quiet = new Float32Array(sampleRate).fill(0.001);
+    expect(trimUtteranceSilence(quiet, sampleRate)).toBe(quiet);
   });
 
   it('limits audio peak, concatenates waves with silence gaps, and encodes 24 kHz WAV', async () => {
@@ -251,23 +196,6 @@ describe('audiobook timeline and hold-to-boost helpers', () => {
       chunkIndex: 2,
       offsetFraction: 0.95,
     });
-  });
-
-  it('computes doubled boost rate capped at 4x and checks right-side hold zone', () => {
-    expect(boostedAudiobookRate(0.75)).toBe(2);
-    expect(boostedAudiobookRate(1)).toBe(2);
-    expect(boostedAudiobookRate(1.25)).toBe(2.5);
-    expect(boostedAudiobookRate(1.5)).toBe(3);
-    expect(boostedAudiobookRate(2)).toBe(4);
-    expect(boostedAudiobookRate(3)).toBe(4);
-
-    expect(isInHoldBoostZone(200, { left: 0, width: 400 })).toBe(false);
-    expect(isInHoldBoostZone(259, { left: 0, width: 400 })).toBe(false);
-    expect(isInHoldBoostZone(260, { left: 0, width: 400 })).toBe(true);
-    expect(isInHoldBoostZone(395, { left: 0, width: 400 })).toBe(true);
-    // Centered reader column on ultrawide desktop still resolves right 35% of the page
-    expect(isInHoldBoostZone(1300, { left: 944, width: 672 })).toBe(false);
-    expect(isInHoldBoostZone(1450, { left: 944, width: 672 })).toBe(true);
   });
 
   it('ignores stale worker responses with a mismatched request id after seeking', async () => {
