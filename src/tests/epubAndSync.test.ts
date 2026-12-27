@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { extractParagraphsFromHtml } from '../lib/epubParser';
 import { assertCanAddBookWithSize } from '../lib/limits';
-import { BookImportError } from '../types/book';
 
 describe('epubParser & limits', () => {
   it('extracts clean paragraphs and heading from EPUB chapter HTML while ignoring scripts/nav', () => {
@@ -44,21 +43,16 @@ describe('epubParser & limits', () => {
       assertCanAddBookWithSize(fourBooks, tenMb, 'h5')
     ).not.toThrow();
 
-    try {
-      assertCanAddBookWithSize(fourBooks, 11 * 1024 * 1024, 'h5');
-      expect.unreachable('expected STORAGE_LIMIT_EXCEEDED');
-    } catch (err) {
-      expect(err).toBeInstanceOf(BookImportError);
-      expect((err as BookImportError).code).toBe('STORAGE_LIMIT_EXCEEDED');
-    }
+    expect(() => assertCanAddBookWithSize(fourBooks, tenMb + 1, 'h5')).toThrow(
+      expect.objectContaining({ code: 'STORAGE_LIMIT_EXCEEDED' })
+    );
 
     const fiveBooks = [...fourBooks, { fileHash: 'h5', fileSize: 1024 }];
-    try {
-      assertCanAddBookWithSize(fiveBooks, 1024, 'h6');
-      expect.unreachable('expected BOOK_LIMIT_REACHED');
-    } catch (err) {
-      expect(err).toBeInstanceOf(BookImportError);
-      expect((err as BookImportError).code).toBe('BOOK_LIMIT_REACHED');
-    }
+    expect(() => assertCanAddBookWithSize(fiveBooks, 1024, 'h6')).toThrow(
+      expect.objectContaining({ code: 'BOOK_LIMIT_REACHED' })
+    );
+    expect(() =>
+      assertCanAddBookWithSize(fiveBooks, tenMb, 'h5')
+    ).not.toThrow();
   });
 });

@@ -14,6 +14,7 @@ const domOnlyTestFiles = [
   'src/tests/cloudSync.test.ts',
   'src/tests/epubAndSync.test.ts',
   'src/tests/guestStore.test.ts',
+  'src/tests/legacyStorage.test.ts',
 ];
 
 export default defineConfig({

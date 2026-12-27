@@ -1,10 +1,53 @@
 import { once } from 'node:events';
 import { createServer, type ServerResponse } from 'node:http';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { WILGA_CACHE, wilgaAssets } from '../../src/lib/wilgaAssets';
 import { VISUAL_BOOKS, prepareVisualPage } from '../visual/fixtures';
 
+async function reloadWithCachedVoice(page: Page) {
+  await page.evaluate(
+    async ({ name, urls }) => {
+      const cache = await caches.open(name);
+      for (const url of urls) await cache.put(url, new Response('fixture'));
+    },
+    {
+      name: WILGA_CACHE,
+      urls: Object.values(wilgaAssets(new URL(page.url()).origin)),
+    }
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+}
+
 test.describe('Reader interactive flows', () => {
+  test('EPUB reader enables fragment and full-book playback with a cached voice', async ({
+    page,
+  }) => {
+    await prepareVisualPage(page, {
+      populated: true,
+      theme: 'light',
+      lastOpenedBookId: VISUAL_BOOKS.epubId,
+      targetPath: `/#book=${VISUAL_BOOKS.epubId}`,
+    });
+
+    await expect(
+      page.getByText('Rozdział 1: Rytm uwagi').first()
+    ).toBeVisible();
+    await reloadWithCachedVoice(page);
+    await page.getByRole('button', { name: 'Słuchaj książki' }).click();
+    const player = page.getByRole('dialog', { name: 'Słuchaj książki' });
+    await expect(
+      player.getByRole('button', { name: 'Przeczytaj ten fragment' })
+    ).toBeEnabled();
+    await expect(
+      player.getByRole('button', {
+        name: 'Słuchaj całej książki (od początku)',
+        exact: true,
+      })
+    ).toBeEnabled();
+    await player.getByRole('button', { name: 'Zamknij odtwarzacz' }).click();
+    await expect(player).not.toBeVisible();
+  });
+
   test('local audiobook plays with the page visible and controls in the reader', async ({
     baseURL,
     isMobile,
@@ -98,17 +141,7 @@ test.describe('Reader interactive flows', () => {
       lastOpenedBookId: VISUAL_BOOKS.pdfId,
       targetPath: `/#book=${VISUAL_BOOKS.pdfId}`,
     });
-    await page.evaluate(
-      async ({ name, urls }) => {
-        const cache = await caches.open(name);
-        for (const url of urls) await cache.put(url, new Response('fixture'));
-      },
-      {
-        name: WILGA_CACHE,
-        urls: Object.values(wilgaAssets(new URL(page.url()).origin)),
-      }
-    );
-    await page.reload({ waitUntil: 'networkidle' });
+    await reloadWithCachedVoice(page);
 
     const controls = page.getByRole('group', { name: 'Odtwarzacz audiobooka' });
     const start = controls.getByRole('button', {
@@ -169,7 +202,7 @@ test.describe('Reader interactive flows', () => {
       .toBeGreaterThan(50);
     const sentenceY = (await highlight.boundingBox())!.y;
     expect(sentenceY).toBeGreaterThan(initialHighlightBox.y);
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await controls.getByRole('button', { name: 'Kontynuuj odsłuch' }).click();
     await expect(highlight).toBeVisible();
     await expect
@@ -300,7 +333,7 @@ test.describe('Reader interactive flows', () => {
     await expect(pause).toBeEnabled();
     await stop.click();
     await expect(highlight).toHaveCount(0);
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(rate).toHaveValue('3');
 
     const firstPage = page.locator('article[data-page-number="1"]');
@@ -353,7 +386,7 @@ test.describe('Reader interactive flows', () => {
     await expect(secondPage).toBeInViewport({ ratio: 0.9 });
     await finishPage(2);
     await expect(stop).toBeDisabled();
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(firstPage).toHaveAttribute('data-is-read', 'true');
     await expect(secondPage).toHaveAttribute('data-is-read', 'true');
     await expect(secondPage).toBeInViewport({ ratio: 0.9 });
@@ -460,7 +493,7 @@ test.describe('Reader interactive flows', () => {
       await expect(download).toBeEnabled();
       await dialog.getByRole('button', { name: 'Zamknij odtwarzacz' }).click();
       await expect(playerButton).not.toContainText('%');
-      await page.reload({ waitUntil: 'networkidle' });
+      await page.reload({ waitUntil: 'domcontentloaded' });
       await playerButton.click();
       await expect(
         dialog.getByRole('radio', { name: 'Tomasz Męski · baryton' })

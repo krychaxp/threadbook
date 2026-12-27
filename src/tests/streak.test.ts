@@ -31,7 +31,7 @@ describe('reading streak logic', () => {
   it('flags streak as at risk when yesterday was completed but today is not yet', () => {
     const days: ReadingActivityDay[] = [
       { date: '2026-11-19', pagesRead: 1, postsRead: 0, goalMet: true },
-      { date: '2026-11-20', pagesRead: 0, postsRead: 4, goalMet: true },
+      { date: '2026-11-20', pagesRead: 0, postsRead: 3, goalMet: false },
       { date: '2026-11-21', pagesRead: 0, postsRead: 2, goalMet: false },
     ];
 

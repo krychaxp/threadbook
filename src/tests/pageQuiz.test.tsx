@@ -1,3 +1,5 @@
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { extractPdfPageTextContext } from '../lib/pdfPageText';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -164,6 +166,25 @@ const VALID_AUDIO_RECALL_INPUT = {
 };
 
 describe('evaluatePageRecall Server Action', () => {
+  it('rejects missing answer or short page text before auth and quota use', async () => {
+    process.env.AI_GATEWAY_API_KEY = 'test-key';
+
+    const shortPage = await evaluatePageRecall({
+      ...VALID_TEXT_RECALL_INPUT,
+      currentText: 'Rozdział I',
+    });
+    expect(shortPage).toMatchObject({ ok: false });
+
+    const emptyAnswer = await evaluatePageRecall({
+      ...VALID_TEXT_RECALL_INPUT,
+      userAnswer: '  ',
+    });
+    expect(emptyAnswer).toMatchObject({ ok: false });
+
+    expect(createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(claimRequestQuota).not.toHaveBeenCalled();
+  });
+
   it.each([null, { id: 'anon-user', is_anonymous: true }])(
     'rejects an unauthenticated or anonymous user',
     async (user) => {
@@ -318,6 +339,37 @@ describe('evaluatePageRecall Server Action', () => {
           'data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZw==',
       },
     });
+  });
+});
+
+describe('extractPdfPageTextContext', () => {
+  it('extracts previous, current, and next PDF pages cleanly', async () => {
+    const pages: Record<number, string> = {
+      1: 'Tekst strony pierwszej',
+      2: 'Tekst strony drugiej z wystarczającą liczbą słów do testu',
+      3: 'Tekst strony trzeciej',
+    };
+    const mockPdf = {
+      numPages: 3,
+      getPage: vi.fn(async (pageNumber: number) => ({
+        getTextContent: async () => ({
+          items: [{ str: pages[pageNumber], hasEOL: true }],
+        }),
+        cleanup: vi.fn(),
+      })),
+    } as unknown as PDFDocumentProxy;
+
+    const middle = await extractPdfPageTextContext(mockPdf, 2);
+    expect(middle).toEqual({
+      previousText: 'Tekst strony pierwszej',
+      currentText: 'Tekst strony drugiej z wystarczającą liczbą słów do testu',
+      nextText: 'Tekst strony trzeciej',
+    });
+
+    const first = await extractPdfPageTextContext(mockPdf, 1);
+    expect(first.previousText).toBeUndefined();
+    expect(first.currentText).toBe('Tekst strony pierwszej');
+    expect(first.nextText).toContain('Tekst strony drugiej');
   });
 });
 

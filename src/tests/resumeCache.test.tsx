@@ -67,6 +67,8 @@ import {
   getBookResumePosition,
   markPendingLastOpenedBookId,
   readResumeMeta,
+  readResumePagePreview,
+  writeResumePagePreview,
   recordBookPosition,
   restoreAccountCache,
   RESUME_META_KEY,
@@ -226,6 +228,24 @@ describe('resumeCache & instant boot', () => {
     expect(db.originalPages.toArray()).toHaveLength(3);
     expect(db.sourceFiles.get(book.id)).toBeDefined();
     expect(db.settings.get('reader-settings')?.lastOpenedBookId).toBe(book.id);
+  });
+
+  it('scopes cached page preview strictly to matching owner, book, and page number', () => {
+    setAccountSession('user-a');
+    writeResumePagePreview({
+      bookId: 'book-1',
+      pageNumber: 14,
+      dataUrl: 'data:image/webp;base64,QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=',
+      width: 300,
+      height: 450,
+    });
+
+    expect(readResumePagePreview('book-1', 14)?.pageNumber).toBe(14);
+    expect(readResumePagePreview('book-1', 15)).toBeNull();
+    expect(readResumePagePreview('book-2', 14)).toBeNull();
+
+    setAccountSession('user-b');
+    expect(readResumePagePreview('book-1', 14)).toBeNull();
   });
 
   it('renders the resumed PDF page and cached preview immediately while auth getSession is still pending', async () => {
