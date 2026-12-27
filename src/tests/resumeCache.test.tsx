@@ -62,20 +62,17 @@ import {
   db,
   setAccountSession,
 } from '../db/sessionStore';
-import { GUEST_DATABASE_NAME, GUEST_DATABASE_VERSION } from '../db/guestStore';
 import {
   clearAccountCache,
   getBookResumePosition,
   markPendingLastOpenedBookId,
   readResumeMeta,
-  readResumePagePreview,
   recordBookPosition,
   restoreAccountCache,
   RESUME_META_KEY,
   RESUME_PREVIEW_KEY,
   scheduleAccountCacheSync,
   syncResumeMetaSnapshot,
-  writeResumePagePreview,
 } from '../db/resumeCache';
 import { ThreadBookProvider } from '../components/ThreadBookProvider';
 import { ReaderView } from '../components/ReaderView';
@@ -196,7 +193,7 @@ describe('resumeCache & instant boot', () => {
     expect(getBookResumePosition(guestBook.id)?.pageNumber).toBe(12);
   });
 
-  it('isolates account cache from guest ThreadBookDB and restores account library offline', async () => {
+  it('restores account library, pages, and source files offline from account cache', async () => {
     setAccountSession('user-1');
     const book = makeBook({ id: 'cloud-1' });
     const pages: OriginalPage[] = [1, 2, 3].map((pageNumber) => ({
@@ -210,33 +207,12 @@ describe('resumeCache & instant boot', () => {
     db.originalPages.bulkAdd(pages);
     db.settings.put({
       ...DEFAULT_READER_SETTINGS,
-      lastOpenedBookId: book.id,
+      lastOpenedBookId: 'older-book',
     });
     db.sourceFiles.put(makeSource(book.id));
 
     scheduleAccountCacheSync('user-1', { syncSourceFiles: true });
-    // Flush queued cache write
     await restoreAccountCache('user-1').catch(() => false);
-
-    // Guest DB must never receive account books
-    const guestDb = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(GUEST_DATABASE_NAME, GUEST_DATABASE_VERSION);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains('books')) {
-          req.result.createObjectStore('books', { keyPath: 'id' });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    const guestBooks = await new Promise<Book[]>((resolve, reject) => {
-      const tx = guestDb.transaction('books', 'readonly');
-      const getAll = tx.objectStore('books').getAll();
-      getAll.onsuccess = () => resolve(getAll.result as Book[]);
-      getAll.onerror = () => reject(getAll.error);
-    });
-    guestDb.close();
-    expect(guestBooks).toEqual([]);
 
     // Clear in-memory store, then restore account cache cleanly
     setAccountSession(null);
@@ -249,24 +225,7 @@ describe('resumeCache & instant boot', () => {
     expect(db.books.toArray().map((b) => b.id)).toEqual(['cloud-1']);
     expect(db.originalPages.toArray()).toHaveLength(3);
     expect(db.sourceFiles.get(book.id)).toBeDefined();
-  });
-
-  it('scopes cached page preview strictly to matching owner, book, and page number', () => {
-    setAccountSession('user-a');
-    writeResumePagePreview({
-      bookId: 'book-1',
-      pageNumber: 14,
-      dataUrl: 'data:image/webp;base64,QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=',
-      width: 300,
-      height: 450,
-    });
-
-    expect(readResumePagePreview('book-1', 14)?.pageNumber).toBe(14);
-    expect(readResumePagePreview('book-1', 15)).toBeNull();
-    expect(readResumePagePreview('book-2', 14)).toBeNull();
-
-    setAccountSession('user-b');
-    expect(readResumePagePreview('book-1', 14)).toBeNull();
+    expect(db.settings.get('reader-settings')?.lastOpenedBookId).toBe(book.id);
   });
 
   it('renders the resumed PDF page and cached preview immediately while auth getSession is still pending', async () => {

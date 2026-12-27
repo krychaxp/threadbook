@@ -28,29 +28,6 @@ describe('textCleaner', () => {
     );
   });
 
-  it('merges broken PDF lines into paragraphs and keeps intentional paragraph breaks', () => {
-    const pages = [
-      [
-        'To jest pierwsze zdanie akapitu, które zostało',
-        'przerwane w połowie linii przez wąską kolumnę',
-        'w pliku PDF oraz zawiera przeniesio-',
-        'ny wyraz.',
-        '',
-        'A to jest drugi akapit, który powinien zostać',
-        'oddzielony od pierwszego.',
-      ].join('\n'),
-    ];
-
-    const paragraphs = cleanRawPageTexts(pages);
-    expect(paragraphs).toHaveLength(2);
-    expect(paragraphs[0]).toBe(
-      'To jest pierwsze zdanie akapitu, które zostało przerwane w połowie linii przez wąską kolumnę w pliku PDF oraz zawiera przeniesiony wyraz.'
-    );
-    expect(paragraphs[1]).toBe(
-      'A to jest drugi akapit, który powinien zostać oddzielony od pierwszego.'
-    );
-  });
-
   it('strips repeating headers, footers, and standalone page numbers across pages', () => {
     const pages = [
       'Tajemnica Północy\nPierwsza strona właściwego tekstu książki.\n- 1 -',

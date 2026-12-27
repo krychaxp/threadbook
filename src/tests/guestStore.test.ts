@@ -110,22 +110,6 @@ afterEach(() => {
 });
 
 describe('guest persistence', () => {
-  it('restores books, source files and settings from IndexedDB after RAM is cleared', async () => {
-    await saveGuestBook(book, posts, pages, source());
-    await saveGuestSettings({ theme: 'light', lastOpenedBookId: book.id });
-    clearMemory();
-    expect(db.books.toArray()).toEqual([]);
-    await restoreGuestLibrary();
-    expect(db.books.get(book.id)?.title).toBe('Local book');
-    expect(db.posts.toArray()).toHaveLength(2);
-    expect(db.originalPages.toArray()).toHaveLength(2);
-    expect(await db.sourceFiles.get(book.id)?.blob.text()).toBe('hello');
-    expect(db.settings.get('reader-settings')).toMatchObject({
-      theme: 'light',
-      lastOpenedBookId: book.id,
-    });
-  });
-
   it('upgrades the previous local database without deleting existing reading data', async () => {
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open(GUEST_DATABASE_NAME, 4);

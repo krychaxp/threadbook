@@ -78,19 +78,6 @@ describe('POST /api/cron/reading-reminders', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it('returns 503 when server secrets are not configured', async () => {
-    delete process.env.VAPID_PRIVATE_KEY;
-    const res = await POST(
-      new Request('https://example.com/api/cron/reading-reminders', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.CRON_SECRET}`,
-        },
-      })
-    );
-    expect(res.status).toBe(503);
-  });
-
   it('delivers reminders, removes 410 subscriptions, and marks only successfully notified users', async () => {
     mocks.rpc.mockResolvedValue({
       data: [

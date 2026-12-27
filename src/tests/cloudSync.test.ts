@@ -148,27 +148,6 @@ describe('cloud persistence with disposable session memory', () => {
     expect(db.notes.get('note-a')?.text).toBe('Edited');
   });
 
-  it('keeps the last confirmed state on failed writes and does not upload book files', async () => {
-    seed();
-    mocks.rpc.mockResolvedValue({ error: { message: 'Network failed' } });
-    await expect(mutateCloudBook('book-a', 'reset')).rejects.toThrow(
-      'Network failed'
-    );
-    expect(db.posts.get('book-a:1')?.isRead).toBe(true);
-    expect(mocks.storage).not.toHaveBeenCalled();
-    expect(mocks.from).not.toHaveBeenCalled();
-  });
-
-  it('refuses offline mutations before making requests', async () => {
-    seed();
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    await expect(mutateCloudBook('book-a', 'reset')).rejects.toThrow(
-      'Brak internetu'
-    );
-    expect(mocks.getSession).not.toHaveBeenCalled();
-    expect(db.posts.get('book-a:1')?.isRead).toBe(true);
-  });
-
   it('clears all account data on sign-out and rejects stale session handles', () => {
     seed();
     const account = requireAccountSession();

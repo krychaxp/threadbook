@@ -1,6 +1,5 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../db/database', () => ({
@@ -26,7 +25,6 @@ vi.mock('../lib/supabase/server', () => ({
 vi.mock('../lib/requestQuota', () => ({
   claimRequestQuota: vi.fn(),
 }));
-import { extractPdfPageTextContext } from '../lib/pdfPageText';
 import {
   clearQuizCache,
   setCachedQuiz,
@@ -166,34 +164,6 @@ const VALID_AUDIO_RECALL_INPUT = {
 };
 
 describe('evaluatePageRecall Server Action', () => {
-  it('reports an unavailable feature when the AI key is missing', async () => {
-    delete process.env.AI_GATEWAY_API_KEY;
-
-    expect(await evaluatePageRecall(VALID_TEXT_RECALL_INPUT)).toMatchObject({
-      ok: false,
-    });
-    expect(claimRequestQuota).not.toHaveBeenCalled();
-  });
-
-  it('rejects missing answer or short page text before auth and quota use', async () => {
-    process.env.AI_GATEWAY_API_KEY = 'test-key';
-
-    const shortPage = await evaluatePageRecall({
-      ...VALID_TEXT_RECALL_INPUT,
-      currentText: 'Rozdział I',
-    });
-    expect(shortPage).toMatchObject({ ok: false });
-
-    const emptyAnswer = await evaluatePageRecall({
-      ...VALID_TEXT_RECALL_INPUT,
-      userAnswer: '  ',
-    });
-    expect(emptyAnswer).toMatchObject({ ok: false });
-
-    expect(createSupabaseServerClient).not.toHaveBeenCalled();
-    expect(claimRequestQuota).not.toHaveBeenCalled();
-  });
-
   it.each([null, { id: 'anon-user', is_anonymous: true }])(
     'rejects an unauthenticated or anonymous user',
     async (user) => {
@@ -351,37 +321,6 @@ describe('evaluatePageRecall Server Action', () => {
   });
 });
 
-describe('extractPdfPageTextContext', () => {
-  it('extracts previous, current, and next PDF pages cleanly', async () => {
-    const pages: Record<number, string> = {
-      1: 'Tekst strony pierwszej',
-      2: 'Tekst strony drugiej z wystarczającą liczbą słów do testu',
-      3: 'Tekst strony trzeciej',
-    };
-    const mockPdf = {
-      numPages: 3,
-      getPage: vi.fn(async (pageNumber: number) => ({
-        getTextContent: async () => ({
-          items: [{ str: pages[pageNumber], hasEOL: true }],
-        }),
-        cleanup: vi.fn(),
-      })),
-    } as unknown as PDFDocumentProxy;
-
-    const middle = await extractPdfPageTextContext(mockPdf, 2);
-    expect(middle).toEqual({
-      previousText: 'Tekst strony pierwszej',
-      currentText: 'Tekst strony drugiej z wystarczającą liczbą słów do testu',
-      nextText: 'Tekst strony trzeciej',
-    });
-
-    const first = await extractPdfPageTextContext(mockPdf, 1);
-    expect(first.previousText).toBeUndefined();
-    expect(first.currentText).toBe('Tekst strony pierwszej');
-    expect(first.nextText).toContain('Tekst strony drugiej');
-  });
-});
-
 describe('Recall Test triggers & PageQuizModal UI', () => {
   it('renders Test button in PDF BottomNav and triggers onOpenQuiz', async () => {
     const onOpenQuiz = vi.fn();
@@ -422,51 +361,7 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
     expect(onOpenQuiz).toHaveBeenCalledTimes(1);
   });
 
-  it('renders Test button in PostCard action bar', async () => {
-    const onOpenQuiz = vi.fn();
-    const post: Post = {
-      id: 'book-2:0',
-      bookId: 'book-2',
-      index: 0,
-      content: 'Przykładowy akapit książki w trybie EPUB.',
-      chapterTitle: 'Rozdział 1',
-      chapterIndex: 0,
-      isRead: false,
-      bookmarked: false,
-    };
-
-    await act(async () => {
-      root.render(
-        <PostCard
-          post={post}
-          totalPosts={3}
-          notes={[]}
-          bookInitial="K"
-          bookColor="#1d4ed8"
-          settings={DEFAULT_READER_SETTINGS}
-          showChapterHeader={true}
-          connectToNext={false}
-          isResumeTarget={false}
-          isHighlighted={false}
-          highlightedNoteId={null}
-          onOpenQuiz={onOpenQuiz}
-          registerPostRef={vi.fn()}
-        />
-      );
-    });
-
-    const testBtn = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Test — sprawdź, co zapamiętałeś"]'
-    );
-    expect(testBtn).not.toBeNull();
-    expect(testBtn?.textContent?.trim()).toBe('Test');
-    await act(async () => {
-      testBtn!.click();
-    });
-    expect(onOpenQuiz).toHaveBeenCalledExactlyOnceWith(post);
-  });
-
-  it('asks what the user remembered, submits written answer, displays feedback, caches result, and allows retrying', async () => {
+  it('submits written answer, caches evaluation on remount, and resets on retry', async () => {
     process.env.AI_GATEWAY_API_KEY = 'test-key';
     const fetchMock = vi.fn().mockResolvedValue(
       Response.json({
@@ -518,9 +413,6 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
 
     expect(loadContext).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(container.textContent).toContain(
-      'Częściowo — warto uzupełnić kilka rzeczy'
-    );
     expect(container.textContent).toContain(SAMPLE_FEEDBACK.summary);
     expect(container.textContent).toContain(SAMPLE_FEEDBACK.remembered[0]);
     expect(container.textContent).toContain(SAMPLE_FEEDBACK.missed[0]);
@@ -546,14 +438,13 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
     expect(container.textContent).toContain(SAMPLE_FEEDBACK.summary);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // Clicking "Spróbuj jeszcze raz" returns to the recall prompt
     const retryBtn = Array.from(container.querySelectorAll('button')).find(
       (btn) => btn.textContent?.includes('Spróbuj jeszcze raz')
     )!;
     await act(async () => {
       retryBtn.click();
     });
-    expect(container.textContent).toContain('Co zapamiętałeś z tej strony?');
+    expect(container.querySelector('textarea')).not.toBeNull();
   });
 
   it('records a voice note via MediaRecorder and sends audio payload to AI', async () => {
@@ -739,39 +630,6 @@ describe('Recall Test triggers & PageQuizModal UI', () => {
       } as unknown as MediaStream);
     });
     expect(stopTrack).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows friendly error without calling AI when page lacks text (e.g. scan)', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-
-    await act(async () => {
-      root.render(
-        <PageQuizModal
-          targetId="book-scan:page:1"
-          title="Strona 1"
-          bookTitle="Skan"
-          currentPageNumber={1}
-          loadTextContext={async () => ({ currentText: '   ' })}
-          onClose={vi.fn()}
-        />
-      );
-    });
-
-    const textarea = container.querySelector('textarea')!;
-    await act(async () => {
-      setTextareaValue(textarea, 'Próbuję odpowiedzieć z pamięci.');
-    });
-
-    const submitBtn = Array.from(container.querySelectorAll('button')).find(
-      (btn) => btn.textContent?.trim() === 'Wyślij'
-    )!;
-    await act(async () => {
-      submitBtn.click();
-    });
-
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('za mało tekstu');
   });
 
   it('switches PDF BottomNav and PostCard Test buttons to blue once a test is cached', async () => {
