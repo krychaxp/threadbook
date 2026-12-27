@@ -24,7 +24,7 @@ pnpm build
 pnpm start
 ```
 
-Copy [.env.example](.env.example) to `.env.local` for optional integrations (note: `pnpm run st` for DB type generation reads `.env`, not `.env.local`, and requires `SUPABASE_ACCESS_TOKEN`). Set `NEXT_PUBLIC_SITE_URL` to your public HTTP(S) origin before building, for example `https://reader.example`. It sets the canonical URL, sitemap, and OAuth redirect origin. Use HTTPS for a deployed instance and configure Preview environments with their own origins and credentials.
+Copy [.env.example](.env.example) to `.env.local` for optional integrations (note: `pnpm run st` for DB type generation reads `.env`, not `.env.local`, and requires `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_ACCESS_TOKEN` in `.env` or exported in the environment). Set `NEXT_PUBLIC_SITE_URL` to your public HTTP(S) origin before building, for example `https://reader.example`. It sets the canonical URL, sitemap, and OAuth redirect origin. Use HTTPS for a deployed instance and configure Preview environments with their own origins and credentials.
 
 ### Cloud library and Google sign-in
 
@@ -50,7 +50,7 @@ Keep the `books` bucket private. The migrations grant access to each account's o
 | Scheduled reminders | Set `SUPABASE_SERVICE_ROLE_KEY` and a random `CRON_SECRET` on the server. Enable `pg_cron` and `pg_net`, then follow [cron_setup.sql](supabase/cron_setup.sql) using your own URL and matching secret in Supabase Vault.                                                                                                                                                        |
 | Analytics           | Set `NEXT_PUBLIC_GTM_ID` to use your own Google Tag Manager container. Vercel Analytics and Speed Insights load only on Vercel.                                                                                                                                                                                                                                                 |
 
-When someone submits an active-recall check ("Co zapamiętałeś z tej strony?"), ThreadBook sends their written answer and/or voice recording (audio data URL), optional chapter title, and excerpts of the current and adjacent pages or posts to Vercel AI Gateway. By default, the database permits up to 10 evaluations per account and 100 per installation per UTC day. Text evaluations try up to 3 models (`nvidia/nemotron-3.5-lightning-free`, `google/gemini-2.5-flash-lite`, `openai/gpt-4.1-nano`); voice/audio evaluations try up to 2 models (`google/gemini-2.5-flash-lite`, `google/gemini-2.5-flash`). Test push notifications allow one request per account and 30 per installation per UTC minute.
+When someone submits an active-recall check ("Co zapamiętałeś z tej strony?"), ThreadBook sends their written answer and/or voice recording (audio data URL), the book title, optional chapter title, the current page or fragment number, and excerpts of the current and adjacent pages or posts to Vercel AI Gateway. By default, the database permits up to 10 evaluations per account and 100 per installation per UTC day. Text evaluations try up to 3 models (`nvidia/nemotron-3.5-lightning-free`, `google/gemini-2.5-flash-lite`, `openai/gpt-4.1-nano`); voice/audio evaluations try up to 2 models (`google/gemini-2.5-flash-lite`, `google/gemini-2.5-flash`). Test push notifications allow one request per account and 30 per installation per UTC minute.
 
 ## Development
 
