@@ -518,10 +518,10 @@ function ThreadBookInner({
 
   useEffect(() => {
     document.title = isProfile
-      ? 'Profil — ThreadBook'
+      ? 'Profil - ThreadBook'
       : activeBook
-        ? `${activeBook.title} — ThreadBook`
-        : 'ThreadBook — Czytnik ebooków PDF i EPUB w formie feedu';
+        ? `${activeBook.title} - ThreadBook`
+        : 'ThreadBook - Czytnik ebooków PDF i EPUB w formie feedu';
   }, [activeBook, isProfile]);
 
   useEffect(() => {

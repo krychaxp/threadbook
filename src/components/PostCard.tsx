@@ -322,13 +322,13 @@ export function PostCard({
               aria-haspopup="dialog"
               aria-label={
                 hasQuiz
-                  ? 'Test — zobacz wynik'
-                  : 'Test — sprawdź, co zapamiętałeś'
+                  ? 'Test - zobacz wynik'
+                  : 'Test - sprawdź, co zapamiętałeś'
               }
               title={
                 hasQuiz
                   ? 'Zobacz wynik testu (AI)'
-                  : 'Test — sprawdź, co zapamiętałeś (AI)'
+                  : 'Test - sprawdź, co zapamiętałeś (AI)'
               }
               data-has-quiz={hasQuiz ? 'true' : 'false'}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${

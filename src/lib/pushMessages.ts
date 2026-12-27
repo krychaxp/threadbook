@@ -76,7 +76,7 @@ export function buildReminderNotification(
   return {
     title: 'Wróć do czytania w ThreadBook',
     body: bookLabel
-      ? `Minęło kilka dni — zajrzyj na jedną stronę do ${bookLabel}.`
+      ? `Minęło kilka dni - zajrzyj na jedną stronę do ${bookLabel}.`
       : 'Zajrzyj na chwilę do swojej biblioteki i przeczytaj choć jedną stronę.',
     url,
     tag: 'threadbook-daily-reminder',

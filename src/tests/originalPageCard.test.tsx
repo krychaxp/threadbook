@@ -485,7 +485,7 @@ describe('BottomNav Variant 3 & LibraryView add button', () => {
     const items = Array.from(container.querySelectorAll('nav a, nav button'));
     expect(items.map((el) => el.getAttribute('aria-label'))).toEqual([
       'Główna',
-      'Test — sprawdź, co zapamiętałeś ze strony',
+      'Test - sprawdź, co zapamiętałeś ze strony',
       'Komentarze do strony (3)',
       'Usuń zakładkę strony',
       'Profil, ustawienia i filtry',

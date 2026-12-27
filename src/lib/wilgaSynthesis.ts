@@ -22,6 +22,7 @@ export function ensureTerminalPunctuation(text: string): string {
 export function splitOversizedUtterance(text: string): string[] {
   const sentenceParts = text.split(/(?<=[.!?…])\s+/u).filter(Boolean);
   if (sentenceParts.length > 1) return sentenceParts;
+  // allow-em-dash
   const clauseParts = text.split(/(?<=[,;:—])\s+/u).filter(Boolean);
   if (clauseParts.length > 1) return clauseParts;
   const words = text.trim().split(/\s+/u).filter(Boolean);

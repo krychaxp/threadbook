@@ -79,7 +79,7 @@ export function PageCommentsModal({
               id={id}
               className="text-sm font-bold text-zinc-900 dark:text-zinc-100"
             >
-              Komentarze — Strona {page.pageNumber}
+              Komentarze - Strona {page.pageNumber}
             </h2>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
               {notes.length === 0

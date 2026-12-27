@@ -107,13 +107,13 @@ export function BottomNav({
             onClick={() => pdfActions?.onOpenQuiz()}
             aria-label={
               hasQuiz
-                ? 'Test — zobacz wynik ze strony'
-                : 'Test — sprawdź, co zapamiętałeś ze strony'
+                ? 'Test - zobacz wynik ze strony'
+                : 'Test - sprawdź, co zapamiętałeś ze strony'
             }
             title={
               hasQuiz
                 ? 'Zobacz wynik testu ze strony'
-                : 'Test — sprawdź, co zapamiętałeś ze strony'
+                : 'Test - sprawdź, co zapamiętałeś ze strony'
             }
             data-has-quiz={hasQuiz ? 'true' : 'false'}
             className={`nav-item flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition disabled:pointer-events-none disabled:opacity-35 motion-safe:active:scale-90 ${

@@ -354,7 +354,7 @@ export function FeedView({
                   Wszystkie posty przeczytane!
                 </h3>
                 <p className="mt-1 text-sm text-[var(--reader-text-muted)]">
-                  Świetna robota — dotarłeś do końca tej książki.
+                  Świetna robota - dotarłeś do końca tej książki.
                 </p>
                 <button
                   type="button"

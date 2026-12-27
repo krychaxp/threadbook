@@ -219,8 +219,8 @@ export function ProfileView({
                 <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
                   {user
                     ? (user.email ??
-                      'Zalogowano przez Google — synchronizacja w chmurze')
-                    : 'Tryb lokalny — książki i postęp zapisują się na tym urządzeniu'}
+                      'Zalogowano przez Google - synchronizacja w chmurze')
+                    : 'Tryb lokalny - książki i postęp zapisują się na tym urządzeniu'}
                 </p>
               </div>
             </div>
@@ -420,8 +420,8 @@ export function ProfileView({
             <output className="mt-3 flex items-center gap-2 text-xs text-amber-600 dark:text-amber-400">
               <WifiOff aria-hidden="true" className="h-4 w-4" />
               {user
-                ? 'Brak internetu — zapis na koncie jest niedostępny'
-                : 'Tryb offline — postęp zapisuje się na tym urządzeniu'}
+                ? 'Brak internetu - zapis na koncie jest niedostępny'
+                : 'Tryb offline - postęp zapisuje się na tym urządzeniu'}
             </output>
           )}
           {activeBook && (

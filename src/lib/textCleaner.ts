@@ -17,6 +17,7 @@ export interface VisualLine {
 }
 
 const STANDALONE_PAGE_NUM_RE =
+  // allow-em-dash
   /^(?:[-–—•[\]()\s]*\d{1,5}[-–—•[\]()\s]*|(?:str\.?|strona|page|p\.|s\.)\s*\d{1,5}(?:\s*(?:z|of|\/)\s*\d{1,5})?|[-–—\s]*[ivxlcdm]{1,6}[-–—\s]*)$/i;
 
 const CHAPTER_HEADING_RE =
@@ -26,6 +27,7 @@ const SENTENCE_END_RE = /[.!?…]["”»’')\]]*$/;
 const HYPHEN_END_RE = /(\p{L})[-\u00AD\u2010]$/u;
 const SOFT_HYPHEN_END_RE = /(\p{L})\u00AD$/u;
 const LOWERCASE_START_RE = /^\p{Ll}/u;
+// allow-em-dash
 const PARAGRAPH_START_RE = /^(?:[\p{Lu}„"«(]|[—–-]\s+\S|\d+[.)]\s+\S)/u;
 
 function groupItemsByRow(items: PdfTextItem[]): PdfTextItem[][] {
@@ -390,6 +392,7 @@ export function joinLinesWithHyphenation(prev: string, next: string): string {
     return trimmedPrev.slice(0, -1) + trimmedNext;
   }
 
+  // allow-em-dash
   if (/\s[-–—]$/.test(trimmedPrev)) {
     return `${trimmedPrev} ${trimmedNext}`;
   }
