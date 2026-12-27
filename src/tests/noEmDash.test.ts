@@ -23,7 +23,7 @@ function commentPattern(file: string): RegExp | null {
     return /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(^|\s)#.*$/gm;
   if (/\.(?:json|txt|webmanifest)$/.test(file)) return null;
   // Cudzysłów po literze to apostrof w tekście, nie początek stringa.
-  return /((?<!\w)(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|`(?:\\.|[^`\\])*`)|(^|[\s{}()[\],;])(?:\/\*[\s\S]*?\*\/|\/\/.*$)/gm;
+  return /((?<!\w)(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|`(?:\\.|[^`\\])*`|(?:[=(,:!&|?[{};]|\breturn)\s*\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/)|(^|[\s{}()[\],;])(?:\/\*[\s\S]*?\*\/|\/\/.*$)/gm;
 }
 
 // Komentarze zamieniamy na spacje, żeby nie przesunąć numerów linii.
@@ -89,6 +89,7 @@ it('brak em dashy w tekstach widocznych dla użytkownika', () => {
 });
 
 it.each([
+  ['b.ts', 'f(/`/);', ' // \u2014 `x`'],
   ['a.ts', 'const a = "x // \u2014";', ' // \u2014'],
   ['a.sql', "select 'x -- \u2014';", ' -- \u2014'],
   ['a.sh', 'echo "x # \u2014"', ' # \u2014'],
