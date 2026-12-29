@@ -57,7 +57,7 @@
     "happy-dom": "^21.0.4",
     "knip": "^6.57.0",
     "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "postcss": "^8.5.35",
     "supabase": "3.7.0",
     "tailwindcss": "^4.3.5",
